@@ -328,7 +328,9 @@
       <em>By date</em> lists every note newest first, a month at a time, each with its topic; <em>Topics</em> goes back.
       Drag ⠿ to order topics, subtopics and notes (with no search or tag picked). Mark a note, topic or subtopic
       outdated with the ⊘ at the far right of its row, which shows when the pointer is over it (on a phone, open it and
-      use <em>⊘ Outdated</em> in its form): it stays where it is, in grey, with ⊘ in red; click ⊘ again to make it current. Click a note's text to change its text and
+      use <em>⊘ Outdated</em> in its form): it stays where it is, in grey, with ⊘ in red; click ⊘ again to make it current. <em>⊘ Fold outdated</em>, at the right of the bar, folds
+      outdated notes away behind one <em>▸ N outdated</em> line in each topic (and month, by date), which opens them in
+      place; it stays so until you click it again. Click a note's text to change its text and
       tags, move it to another topic, or delete it; click a topic's or subtopic's title to rename it, change its tags, or
       delete it.
       Topics and subtopics start folded, so the list stays short; click the ▸ beside a title to open or fold it, and the title itself to edit

@@ -41,6 +41,26 @@
   $effect(() => {
     Object.assign(last, { view, tag, query, opened });
   });
+  // outdated notes folded away, behind "▸ N outdated" in each topic (and month): your choice, kept
+  const FOLD_OUTDATED = "exp.foldOutdated";
+  let foldOutdated = $state((() => { try { return localStorage.getItem(FOLD_OUTDATED) === "1"; } catch { return false; } })());
+  function setFoldOutdated(on: boolean) {
+    foldOutdated = on;
+    shownOutdated = new Set();
+    try { localStorage.setItem(FOLD_OUTDATED, on ? "1" : "0"); } catch { /* kept for this visit only */ }
+  }
+  // the topics (by id) and months ("m:YYYY-MM") whose folded outdated notes are opened
+  let shownOutdated = $state(new Set<string>());
+  function flipOutdated(key: string) {
+    const s = new Set(shownOutdated);
+    if (s.has(key)) s.delete(key);
+    else s.add(key);
+    shownOutdated = s;
+  }
+  /** Folding: the current notes, and the outdated ones set apart (none apart when not folding). */
+  const split = (rows: Note[]) => foldOutdated
+    ? { current: rows.filter((n) => !n.outdated), old: rows.filter((n) => n.outdated) }
+    : { current: rows, old: [] as Note[] };
   function setView(v: "topics" | "date") {
     editing = null; // its form may not be in the other view
     view = v;
@@ -305,7 +325,13 @@
     await change("Reordered topics", async () => { for (const c of changes) await saveTopic(c.id, { sort_order: c.sort_order }); });
   }
   async function reorderNotes(t: Topic, ids: string[]) {
-    const changes = placesOf(allNotesOf(t), ids);
+    // with outdated notes folded away, only the current ones were dragged: the others keep their places
+    const all = allNotesOf(t);
+    if (ids.length < all.length) {
+      const moved = [...ids];
+      ids = all.map((n) => (ids.includes(n.id) ? moved.shift()! : n.id));
+    }
+    const changes = placesOf(all, ids);
     if (!changes.length) return;
     const at = new Map(changes.map((c) => [c.id, c.sort_order]));
     notes = notes.map((n) => (at.has(n.id) ? { ...n, sort_order: at.get(n.id)! } : n)).sort((a, b) => a.sort_order - b.sort_order);
@@ -403,9 +429,18 @@
   {/if}
 {/snippet}
 
+{#snippet outdatedFold(key: string, old: Note[])}
+  {@const open = shownOutdated.has(key)}
+  <button class="old-fold" aria-expanded={open} onclick={() => flipOutdated(key)}>
+    <span aria-hidden="true">{open ? "▾" : "▸"}</span> {old.length} outdated
+  </button>
+  {#if open}<div class="old-notes">{#each old as n (n.id)}{@render noteRow(n)}{/each}</div>{/if}
+{/snippet}
+
 {#snippet topicBlock(t: Topic)}
   {@const sub = !!t.parent_id}
-  {@const list = notesOf(t)}
+  {@const parts = split(notesOf(t))}
+  {@const list = parts.current}
   {@const subs = subsOf(t).filter(topicShows)}
   <div class="topic" class:sub class:outdated={t.outdated} data-topic={t.id}>
     {#if editing?.kind === "rename" && editing.id === t.id}
@@ -454,7 +489,9 @@
         {#if editing?.kind === "note" && editing.topic === t.id}{@render noteForm(null)}{/if}
         {#if list.length}
           <Sortable items={list} row={noteRow} onreorder={(ids) => reorderNotes(t, ids)} disabled={filtering || saving || !!editing} />
-        {:else if !(editing?.kind === "note" && editing.topic === t.id) && !subs.length}
+        {/if}
+        {#if parts.old.length}{@render outdatedFold(t.id, parts.old)}{/if}
+        {#if !list.length && !parts.old.length && !(editing?.kind === "note" && editing.topic === t.id) && !subs.length}
           <p class="muted empty">No notes yet.</p>
         {/if}
         {#if !sub}
@@ -500,6 +537,8 @@
         {/each}
       </div>
       <span class="spacer"></span>
+      <button class="mini" class:on={foldOutdated} aria-pressed={foldOutdated} onclick={() => setFoldOutdated(!foldOutdated)}
+              title={foldOutdated ? "Show outdated notes in place again" : "Fold outdated notes away, behind a line in each topic"}>⊘ Fold outdated</button>
       <button class="mini" onclick={exportAll} disabled={!topics.length} title="As a Markdown file, to keep on OneDrive">Export</button>
     </div>
     {#if filtering}
@@ -509,8 +548,10 @@
 
     {#if view === "date"}
       {#each months as m (m.key)}
+        {@const parts = split(m.rows)}
         <h2 class="month">{m.label} <span class="muted count">{m.rows.length}</span></h2>
-        {#each m.rows as n (n.id)}{@render noteRow(n)}{/each}
+        {#each parts.current as n (n.id)}{@render noteRow(n)}{/each}
+        {#if parts.old.length}{@render outdatedFold(`m:${m.key}`, parts.old)}{/if}
       {:else}
         <p class="muted">{filtering ? "Nothing matches." : "No notes yet. Add them under a topic, in Topics."}</p>
       {/each}
@@ -539,6 +580,14 @@
   .danger { color: var(--danger); }
   .count, .empty { font-family: var(--font-ui); font-size: 0.8rem; }
   .empty { margin: 0.3rem 0; }
+  .mini.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  /* outdated notes folded away: one quiet line, opened in place */
+  .old-fold {
+    display: block; margin: 0.25rem 0 0.1rem; padding: 0.1rem 0.2rem; border: none; background: none;
+    font-family: var(--font-ui); font-size: 0.78rem; color: var(--ink-soft); cursor: pointer;
+  }
+  .old-fold:hover { color: var(--ink); }
+  .old-notes { padding-left: 1rem; }
 
   /* the space between topics goes on the row, so its ⠿ lines up with the title */
   .umbrellas > :global(ul.sortable > li) { margin-top: 1.2rem; }
