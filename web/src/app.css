@@ -63,6 +63,13 @@
 
 * { box-sizing: border-box; }
 
+html {
+  /* as an app: no grey flash on a tap, and the text keeps its size when the phone turns */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 html, body {
   margin: 0;
   background: var(--paper);

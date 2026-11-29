@@ -15,7 +15,12 @@ function saved(): Theme | null {
 const system = (): Theme => (media.matches ? "dark" : "light");
 
 export const theme = $state({ value: saved() ?? system() });
-const apply = () => (document.documentElement.dataset.theme = theme.value);
+function apply() {
+  document.documentElement.dataset.theme = theme.value;
+  // the phone's status bar (and the app's title bar) in the page's colour
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    ?.setAttribute("content", theme.value === "dark" ? "#15191e" : "#fbfaf7");
+}
 apply();
 
 // until you choose, a change in the system's setting carries over

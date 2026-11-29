@@ -217,6 +217,8 @@
     align-items: flex-start;
     gap: 0.5rem 1rem;
     padding: 0.6rem 16px;
+    /* opened from the home screen, the page runs under the notch and the rounded corners: kept clear */
+    padding: calc(0.6rem + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0.6rem max(16px, env(safe-area-inset-left));
     background: var(--paper);
     border-bottom: 1px solid var(--rule);
   }
@@ -256,7 +258,7 @@
   }
   .previewing button { font-size: 0.8rem; padding: 0.2rem 0.7rem; }
   .undo-toast {
-    position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 30;
+    position: fixed; left: 50%; bottom: calc(1.2rem + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30;
     display: flex; gap: 0.7rem; align-items: center; max-width: calc(100vw - 32px);
     padding: 0.55rem 0.8rem 0.55rem 1rem; border-radius: var(--radius); font-family: var(--font-ui); font-size: 0.88rem;
     background: var(--ink); color: var(--paper); box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
@@ -266,6 +268,6 @@
   main {
     max-width: 72rem;
     margin: 0 auto;
-    padding: 1.5rem 16px 4rem;
+    padding: 1.5rem max(16px, env(safe-area-inset-right)) calc(4rem + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
 </style>

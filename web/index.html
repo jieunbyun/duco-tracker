@@ -2,15 +2,32 @@
 <html lang="en-GB">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Duco Tracker</title>
+    <!-- on a phone, "Add to Home Screen" opens it as an app: full screen, its own icon -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Duco" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="theme-color" content="#fbfaf7" />
     <script>
       // light or dark before the page draws: your choice in this browser, else the system's
+      // (the phone's status bar takes the page's colour: lib/theme.svelte.ts keeps it so)
       try {
         var t = localStorage.getItem("theme");
-        document.documentElement.dataset.theme = t === "light" || t === "dark" ? t
-          : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        t = t === "light" || t === "dark" ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = t;
+        document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#15191e" : "#fbfaf7";
       } catch (e) {}
+      // an iPhone zooms in on any box with text under 16px when you tap into it, and stays zoomed:
+      // not there (pinching to zoom still works; elsewhere nothing changes)
+      if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+        var v = document.querySelector('meta[name="viewport"]');
+        v.content += ", maximum-scale=1";
+      }
     </script>
   </head>
   <body>
