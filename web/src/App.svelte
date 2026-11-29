@@ -73,6 +73,13 @@
       ? (hash as Route) : tabs[0],
   );
 
+  // on a phone the tabs are one row you swipe along: the open one is brought into view
+  let navEl = $state<HTMLElement | null>(null);
+  $effect(() => {
+    void route;
+    navEl?.querySelector<HTMLElement>("a.active")?.scrollIntoView({ block: "nearest", inline: "center" });
+  });
+
   $effect(() => {
     const onHash = () => (hash = fromHash());
     window.addEventListener("hashchange", onHash);
@@ -162,7 +169,7 @@
     </div>
   {/if}
   <header>
-    <nav>
+    <nav bind:this={navEl}>
       {#each tabs as key (key)}
         <a href={`#/${key}`} class:active={route === key}>{labels[key]}</a>
       {/each}
@@ -216,7 +223,6 @@
     flex-wrap: wrap;
     align-items: flex-start;
     gap: 0.5rem 1rem;
-    padding: 0.6rem 16px;
     /* opened from the home screen, the page runs under the notch and the rounded corners: kept clear */
     padding: calc(0.6rem + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0.6rem max(16px, env(safe-area-inset-left));
     background: var(--paper);
@@ -252,6 +258,21 @@
     color: var(--ink-soft); text-decoration: none; font-family: var(--font-ui); font-weight: 600;
   }
   .help.active, .help:hover { color: var(--ink); border-color: var(--ink-soft); }
+  /* a phone: the tabs in one row you swipe along (not three or four lines of them pinned at the
+     top), with the buttons, smaller, on the line under them */
+  @media (max-width: 40rem) {
+    header { gap: 0.35rem; padding-bottom: 0.4rem; }
+    nav {
+      flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+      overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+      margin-inline: -0.35rem; /* the first tab's text lines up with the page */
+    }
+    nav::-webkit-scrollbar { display: none; }
+    nav a { padding: 0.35rem 0.6rem; flex: none; }
+    .tools { gap: 0.5rem; }
+    .tools button { font-size: 0.8rem; padding: 0.25rem 0.6rem; }
+    .help { width: 1.75rem; height: 1.75rem; font-size: 0.85rem; }
+  }
   .previewing {
     display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; justify-content: center; padding: 0.45rem 16px;
     background: var(--accent); color: var(--accent-ink); font-family: var(--font-ui); font-size: 0.88rem;
