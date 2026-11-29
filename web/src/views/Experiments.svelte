@@ -165,15 +165,16 @@
     !filtering || notesOf(t).length > 0 || subsOf(t).some(topicShows)
     || ((!tag || inTag(t)) && (!query.trim() || matches(`${t.title}\n${titleOf(t.parent_id)}`, query)));
   const shownUmbrellas = $derived(umbrellas.filter(topicShows));
-  // with a tag or search picked, what matches shows opened, and you can fold it there too
-  // (those folds go when the tag or search changes; your folds without one stay as they were)
+  // a tag picked: folded as the whole list is (what you open, open in both); a search: what matches
+  // shows opened, and you can fold it there too (those folds go when the search changes)
+  const searching = $derived(!!query.trim());
   let shut = $state(new Set<string>());
   let shutFor = "";
   $effect.pre(() => {
     const now = `${tag}|${query.trim()}`;
     if (now !== shutFor) { shutFor = now; shut = new Set(); }
   });
-  const isOpen = (t: Topic) => (filtering ? !shut.has(t.id) : opened.has(t.id));
+  const isOpen = (t: Topic) => (searching ? !shut.has(t.id) : opened.has(t.id));
   function fold(t: Topic) {
     const flip = (from: Set<string>) => {
       const s = new Set(from);
@@ -181,7 +182,7 @@
       else s.add(t.id);
       return s;
     };
-    if (filtering) shut = flip(shut);
+    if (searching) shut = flip(shut);
     else opened = flip(opened);
   }
   function openUp(id: string) {
