@@ -333,7 +333,7 @@
       place; it stays so until you click it again. Click a note's text to change its text and
       tags, move it to another topic, or delete it; click a topic's or subtopic's title to rename it, change its tags, or
       delete it.
-      Topics and subtopics start folded each time you come to the tab, so the list stays short (a tag or a search opens what matches); click the ▸ beside a title to open or fold it, and the title itself to edit
+      Topics and subtopics start folded each time you come to the tab, so the list stays short (a tag or a search opens what matches, and you can fold that too); click the ▸ beside a title to open or fold it, and the title itself to edit
       its name and tags. When Experiments was set up, what you had in the four
       old tabs was copied in as notes (mood, ratings and formulations written out as text); the originals are kept, and
       reachable from the links at the foot of the tab and from hypotheses on Planning and Members. Private to you.
