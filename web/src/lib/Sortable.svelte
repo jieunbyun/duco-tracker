@@ -75,6 +75,8 @@
   li { display: flex; gap: 0.35rem; align-items: flex-start; }
   li.dragging { opacity: 0.6; background: var(--panel); border-radius: 4px; }
   .grip { cursor: grab; color: var(--ink-soft); padding: 0.1rem 0.15rem; user-select: none; touch-action: none; line-height: 1.4; }
+  /* a finger needs more to land on than the dots */
+  @media (pointer: coarse) { .grip { padding: 0.2rem 0.45rem; margin-left: -0.3rem; font-size: 1.15rem; line-height: 1.2; } }
   .grip:focus-visible { outline: 2px solid var(--accent); border-radius: 3px; }
   .body { flex: 1; min-width: 0; }
 </style>

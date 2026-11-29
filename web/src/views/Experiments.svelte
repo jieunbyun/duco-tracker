@@ -321,7 +321,15 @@
   }
 
   // drag to reorder: shown at once, saved behind
+  /** Only some of the rows were shown and dragged (a tag or search picked, or outdated notes folded
+   *  away): the dragged ones in their new order, every other row kept in its place. */
+  const merged = (rows: { id: string }[], ids: string[]) => {
+    if (ids.length >= rows.length) return ids;
+    const moved = [...ids];
+    return rows.map((r) => (ids.includes(r.id) ? moved.shift()! : r.id));
+  };
   async function reorderTopics(rows: Topic[], ids: string[]) {
+    ids = merged(rows, ids);
     const changes = placesOf(rows, ids);
     if (!changes.length) return;
     const at = new Map(changes.map((c) => [c.id, c.sort_order]));
@@ -329,12 +337,8 @@
     await change("Reordered topics", async () => { for (const c of changes) await saveTopic(c.id, { sort_order: c.sort_order }); });
   }
   async function reorderNotes(t: Topic, ids: string[]) {
-    // with outdated notes folded away, only the current ones were dragged: the others keep their places
     const all = allNotesOf(t);
-    if (ids.length < all.length) {
-      const moved = [...ids];
-      ids = all.map((n) => (ids.includes(n.id) ? moved.shift()! : n.id));
-    }
+    ids = merged(all, ids);
     const changes = placesOf(all, ids);
     if (!changes.length) return;
     const at = new Map(changes.map((c) => [c.id, c.sort_order]));
@@ -433,12 +437,18 @@
   {/if}
 {/snippet}
 
-{#snippet outdatedFold(key: string, old: Note[])}
+{#snippet outdatedFold(key: string, old: Note[], t: Topic | null = null)}
   {@const open = shownOutdated.has(key)}
   <button class="old-fold" aria-expanded={open} onclick={() => flipOutdated(key)}>
     <span aria-hidden="true">{open ? "▾" : "▸"}</span> {old.length} outdated
   </button>
-  {#if open}<div class="old-notes">{#each old as n (n.id)}{@render noteRow(n)}{/each}</div>{/if}
+  {#if open}
+    <div class="old-notes">
+      <!-- under a topic they can be put in order among themselves; by date, the date orders them -->
+      {#if t}<Sortable items={old} row={noteRow} onreorder={(ids) => reorderNotes(t, ids)} disabled={saving || !!editing} />
+      {:else}{#each old as n (n.id)}{@render noteRow(n)}{/each}{/if}
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet topicBlock(t: Topic)}
@@ -492,9 +502,9 @@
       <div class="inside">
         {#if editing?.kind === "note" && editing.topic === t.id}{@render noteForm(null)}{/if}
         {#if list.length}
-          <Sortable items={list} row={noteRow} onreorder={(ids) => reorderNotes(t, ids)} disabled={filtering || saving || !!editing} />
+          <Sortable items={list} row={noteRow} onreorder={(ids) => reorderNotes(t, ids)} disabled={saving || !!editing} />
         {/if}
-        {#if parts.old.length}{@render outdatedFold(t.id, parts.old)}{/if}
+        {#if parts.old.length}{@render outdatedFold(t.id, parts.old, t)}{/if}
         {#if !list.length && !parts.old.length && !(editing?.kind === "note" && editing.topic === t.id) && !subs.length}
           <p class="muted empty">No notes yet.</p>
         {/if}
@@ -502,7 +512,7 @@
           {#if editing?.kind === "topic" && editing.parent === t.id}{@render titleForm("New subtopic")}{/if}
           {#if subs.length}
             <div class="subs">
-              <Sortable items={subs} row={topicBlock} onreorder={(ids) => reorderTopics(subsOf(t), ids)} disabled={filtering || saving || !!editing} />
+              <Sortable items={subs} row={topicBlock} onreorder={(ids) => reorderTopics(subsOf(t), ids)} disabled={saving || !!editing} />
             </div>
           {/if}
         {/if}
@@ -546,7 +556,7 @@
       <button class="mini" onclick={exportAll} disabled={!topics.length} title="As a Markdown file, to keep on OneDrive">Export</button>
     </div>
     {#if filtering}
-      <p class="muted count">{shownCount} of {notes.length} {notes.length === 1 ? "note" : "notes"}{view === "topics" ? " · clear the search and tag to reorder" : ""}</p>
+      <p class="muted count">{shownCount} of {notes.length} {notes.length === 1 ? "note" : "notes"}</p>
     {/if}
     {#if editing?.kind === "topic" && editing.parent === null}{@render titleForm("New topic")}{/if}
 
@@ -562,7 +572,7 @@
     {:else if shownUmbrellas.length}
       <div class="umbrellas">
         <Sortable items={shownUmbrellas} row={topicBlock} onreorder={(ids) => reorderTopics(umbrellas, ids)}
-                  disabled={filtering || saving || !!editing} />
+                  disabled={saving || !!editing} />
       </div>
     {:else if filtering}
       <p class="muted">Nothing matches.</p>

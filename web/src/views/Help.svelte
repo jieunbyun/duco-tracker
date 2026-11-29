@@ -326,7 +326,7 @@
       topic's tags; one with none of its own shows its topic's, lighter. A new note starts with its
       subtopic's tags (or, with none there, its topic's); change them before you save it if they do not fit.
       <em>By date</em> lists every note newest first, a month at a time, each with its topic; <em>Topics</em> goes back.
-      Drag ⠿ to order topics, subtopics and notes (with no search or tag picked). Mark a note, topic or subtopic
+      Drag ⠿ (or focus it and press ↑ ↓) to order topics, subtopics and notes, also with a tag or search picked: what is hidden keeps its place. Mark a note, topic or subtopic
       outdated with the ⊘ at the far right of its row, which shows when the pointer is over it (on a phone, open it and
       use <em>⊘ Outdated</em> in its form): it stays where it is, in grey, with ⊘ in red; click ⊘ again to make it current. <em>⊘ Fold outdated</em>, at the right of the bar, folds
       outdated notes away behind one <em>▸ N outdated</em> line in each topic (and month, by date), which opens them in
