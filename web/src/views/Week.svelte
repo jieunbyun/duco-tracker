@@ -2,7 +2,7 @@
   import {
     loadTaxonomy, loadProjects, loadWeekPlan, loadUnfinishedBefore, loadEntriesBetween, loggedHoursOf, saveSlot, deleteSlot, saveTodo, deleteTodo, fmtHours,
     saveEntry, deleteEntry, loadAllHours, targetOn, loadIdeas, openSlotOn, loadIdeaNotes, addIdeaNote, saveIdeaNote, deleteIdeaNote,
-    setMilestoneStatus, byPlanningOrder,
+    setMilestoneStatus, setProjectStatus, byPlanningOrder,
   } from "../lib/data";
   import type { Taxonomy, Project, Milestone, Todo, Slot, TimeEntry, TimeEntryFields, IdeaNote } from "../lib/data";
   import { milestoneWeek } from "../lib/plan";
@@ -582,6 +582,30 @@
     return change(done ? `Marked ${q(t)} done` : `Reopened ${q(t)}`,
       () => saveTodo(t.id, { is_done: done, done_at: done ? new Date().toISOString() : null }));
   }
+  /** The to-do's milestone and project, to mark done (or reopen) on their own, from the to-do. */
+  const milestoneOf = (t: Todo): Milestone | null =>
+    (t.milestone_id && t.project_id ? projById.get(t.project_id)?.milestone.find((m) => m.id === t.milestone_id) : null) ?? null;
+  const projectOf = (t: Todo): Project | null => (t.project_id ? projById.get(t.project_id) ?? null : null);
+  function setMilestoneDone(m: Milestone, done: boolean) {
+    return change(done ? `Marked milestone ${q(m)} done` : `Reopened milestone ${q(m)}`,
+      () => setMilestoneStatus(m.id, done ? "done" : "active"));
+  }
+  function setProjectDone(p: Project, done: boolean) {
+    return change(done ? `Marked project “${p.name}” done` : `Reopened project “${p.name}”`,
+      () => setProjectStatus(p.id, done ? "done" : "active"));
+  }
+  /** Menu items: the to-do's milestone and project, each marked done (or reopened) on its own. */
+  function alsoDoneItems(t: Todo): Item[] {
+    const m = milestoneOf(t), p = projectOf(t);
+    return [
+      ...(m ? [m.status === "done"
+        ? { label: "Reopen the milestone", run: () => setMilestoneDone(m, false) }
+        : { label: "✔ Mark the milestone done", run: () => setMilestoneDone(m, true) }] : []),
+      ...(p ? [p.status === "done"
+        ? { label: "Reopen the project", run: () => setProjectDone(p, false) }
+        : { label: "✔ Mark the project done", run: () => setProjectDone(p, true) }] : []),
+    ];
+  }
   function setMust(t: Todo) {
     const was = t.must_this_week;
     return change(`Made ${q(t)} ${was ? "flexible" : "a must-do"}`,
@@ -874,7 +898,7 @@
   type Item = { label: string; run?: () => unknown; danger?: boolean; go?: Sub | "main" };
   let menu = $state<Menu | null>(null);
   const MENU_W = 220;
-  const MENU_H = 420; // a small task's menu, with its repeat items, is the tallest
+  const MENU_H = 480; // a small task's menu, with its repeat items (and its milestone and project), is the tallest
 
   /** Where a menu opens: at the pointer for a right-click, under the thing clicked otherwise. */
   function menuAt(ev: MouseEvent): { x: number; y: number } {
@@ -948,7 +972,7 @@
       ? []
       : [t.is_done
           ? { label: "Reopen to-do", run: () => setDone(t, false) }
-          : { label: "✔ Mark to-do done", run: () => setDone(t, true) }];
+          : { label: "✔ Mark to-do done", run: () => setDone(t, true) }, ...alsoDoneItems(t)];
     if (s.is_cancelled) return [{ label: "Restore", run: () => setCancelled(s, false) }, edit, remove, ...fromOutlook];
     if (s.entry_id) {
       const e = entryById.get(s.entry_id);
@@ -2033,8 +2057,10 @@
                   <button class="mini" onclick={() => openLog(t, null, isCurrent ? today() : start)}>✓ Log</button>
                   <button class="mini" title={t.must_this_week ? "Make flexible" : "Make a must-do"} onclick={() => setMust(t)}>{t.must_this_week ? "→ flexible" : "→ must"}</button>
                   <button class="mini" title="Cancel — stays here, struck through" onclick={() => cancelTodo(t)}>Cancel</button>
+                  {@render alsoDone(t)}
                   <button class="mini danger" title="Delete for good" aria-label="Delete" onclick={() => deleteWhole(t)}>✕</button>
                 {:else}
+                  {@render alsoDone(t)}
                   <button class="mini danger" title="Delete for good" aria-label="Delete" onclick={() => deleteWhole(t)}>✕</button>
                 {/if}
               </div>
@@ -2205,6 +2231,22 @@
     </div>
   {/key}
 {/if}
+
+<!-- a to-do's milestone and project, marked done on their own (the to-do's tick leaves them be) -->
+{#snippet alsoDone(t: Todo)}
+  {@const m = milestoneOf(t)}
+  {@const p = projectOf(t)}
+  {#if m}
+    <button class="mini" class:on={m.status === "done"} aria-pressed={m.status === "done"}
+            title={m.status === "done" ? `Milestone “${m.title}” is done — click to reopen it` : `Mark the milestone “${m.title}” done (the to-do stays as it is)`}
+            onclick={() => setMilestoneDone(m, m.status !== "done")}>{m.status === "done" ? "✔ milestone done" : "✔ milestone"}</button>
+  {/if}
+  {#if p}
+    <button class="mini" class:on={p.status === "done"} aria-pressed={p.status === "done"}
+            title={p.status === "done" ? `Project “${p.name}” is done — click to reopen it` : `Mark the project “${p.name}” done (the to-do stays as it is)`}
+            onclick={() => setProjectDone(p, p.status !== "done")}>{p.status === "done" ? "✔ project done" : "✔ project"}</button>
+  {/if}
+{/snippet}
 
 {#snippet tidyList(d: string, short = false)}
   {@const list = tidiesOn(d)}
@@ -2997,6 +3039,7 @@
   .idea.cancelled .idea-title { text-decoration: line-through; color: var(--ink-soft); }
   .idea-edit { grid-column: 1 / -1; display: grid; gap: 0.4rem; max-width: 46rem; }
   .mini.danger { color: var(--danger); }
+  .mini.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 
   .import { margin-top: 2rem; font-family: var(--font-ui); }
   .import summary { cursor: pointer; }

@@ -61,7 +61,7 @@
       stays where it is, open — neither done nor cancelled — and is no longer offered, but is listed under
       <em>Dropped</em> at the foot of the list, where you can still tick it to bring it forward, or <em>Put back</em>
       to have it offered again; moving it to another week offers it again too. Marking a to-do done marks only the
-      to-do: a milestone or project it is linked to stays open until you mark it done itself. Cancel keeps a to-do in the list, struck
+      to-do: a milestone or project it is linked to stays open until you mark it done itself — with <em>✔ milestone</em> and <em>✔ project</em> on the to-do in the list (or in its card's menu on the calendar), shown dark once done; click again to reopen. Cancel keeps a to-do in the list, struck
       through and restorable; Delete removes it. A red edge marks a planned day that has passed without being logged.
       <em>Small tasks / deadlines</em>, at the foot of each day, have no hours: type one into
       <em>+ task / deadline</em> and press Enter, tick it when it's done (it stays, struck through), and click or
