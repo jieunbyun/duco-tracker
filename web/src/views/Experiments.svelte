@@ -4,7 +4,8 @@
     view: "topics" as "topics" | "date", // under topics, or every note newest first
     tag: null as string | null,
     query: "",
-    opened: new Set<string>(), // topics and subtopics opened (they all start folded)
+    opened: new Set<string>(), // topics and subtopics opened (they all start folded, each time you come to the tab)
+    version: -1, // the undo count when the tab was last drawn: changed since, it is drawn again after an undo
     tags: [] as string[], // what the last new note was tagged
   };
 </script>
@@ -21,7 +22,7 @@
     experimentsMarkdown,
   } from "../lib/experiments";
   import type { Tag, Topic, Note } from "../lib/experiments";
-  import { undoable } from "../lib/undo.svelte";
+  import { undoable, undo } from "../lib/undo.svelte";
   import { fmtDay, parse } from "../lib/dates";
   import { arrivedAt } from "../lib/dayBack.svelte";
   import { download } from "../lib/group";
@@ -37,7 +38,10 @@
   let view = $state(last.view);
   let tag = $state<Tag | null>(last.tag as Tag | null);
   let query = $state(last.query);
-  let opened = $state(new Set(last.opened));
+  // coming to the tab, every topic starts folded (no subtopics shown); drawn again after an undo, as it was
+  const afterUndo = last.version !== -1 && last.version !== undo.version;
+  last.version = undo.version;
+  let opened = $state(new Set(afterUndo ? last.opened : []));
   $effect(() => {
     Object.assign(last, { view, tag, query, opened });
   });
