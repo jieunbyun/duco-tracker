@@ -92,6 +92,9 @@ input, select, textarea {
   padding: 0.45rem 0.6rem;
   width: 100%;
 }
+/* a menu sized to its options (width: auto) is as wide as its longest one: never wider than its
+   room, so a long project name cannot push a phone's page sideways (the name shows cut, with …) */
+select { max-width: 100%; text-overflow: ellipsis; }
 input:focus, select:focus, textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: -1px;

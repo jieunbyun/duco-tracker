@@ -22,6 +22,7 @@
 </label>
 
 <style>
-  label { font-size: 0.8rem; font-family: var(--font-ui); }
-  select { width: auto; }
+  /* on a phone: the menu takes what room there is beside "Show", no more */
+  label { display: inline-flex; align-items: center; gap: 0.35rem; max-width: 100%; min-width: 0; font-size: 0.8rem; font-family: var(--font-ui); }
+  select { width: auto; min-width: 0; flex: 0 1 auto; }
 </style>
