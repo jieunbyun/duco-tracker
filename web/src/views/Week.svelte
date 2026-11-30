@@ -2612,6 +2612,7 @@
                     {:else}
                       <span class="fwd-acts">
                         <button class="mini" disabled={!!fwdSaving} aria-label={`Mark “${r.t.title}” done`}
+                                title="The to-do alone: its milestone and project stay open"
                                 onclick={() => finishForward(r.t)}>Mark done</button>
                         {#if fwdCanDrop}
                           <button class="mini" disabled={!!fwdSaving} aria-label={`Drop “${r.t.title}” from this list`}
