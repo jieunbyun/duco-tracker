@@ -1,10 +1,10 @@
 <script lang="ts">
   // An ambition at the side of Pathways (0081): a subtopic of your ambitions theme in Experiments.
-  // Its title, whether it still stands (⊘ outdated, when it is done or let go), and its notes,
+  // Its title, whether it still stands (☾ dormant, resting for now; ⊘ outdated, done or let go), and its notes,
   // added here or in Experiments (›). A new one: just its title, put last among them.
   import { untrack } from "svelte";
-  import { addTopic, saveTopic, deleteTopic, addNote, saveNote, TAG_LABEL, levelOf, levelFields, noteCount } from "./experiments";
-  import type { Topic, Note, Tag } from "./experiments";
+  import { addTopic, saveTopic, deleteTopic, addNote, saveNote, TAG_LABEL, levelOf, levelFields, noteCount, LEVELS } from "./experiments";
+  import type { Topic, Note, Tag, Level } from "./experiments";
   import { undoable } from "./undo.svelte";
   import { fmtDay } from "./dates";
   import Linked from "./Linked.svelte";
@@ -23,7 +23,12 @@
 
   const t0 = untrack(() => topic);
   let title = $state(t0?.title ?? "");
-  let outdated = $state(t0?.outdated ?? false);
+  let level = $state<Level>(t0 ? levelOf(t0) : "active");
+  const LEVEL_SAYS: Record<Level, string> = {
+    active: "Active: in play",
+    dormant: "☾ Dormant: resting for now, it may come back",
+    outdated: "⊘ Outdated: done, or let go",
+  };
   let busy = $state(false);
   let error = $state("");
   const mine = $derived(topic ? notes.filter((n) => n.topic_id === topic.id) : []);
@@ -55,10 +60,10 @@
       if (await change(`Added the ambition “${text}”`, () => addTopic(text, theme.id, [], last))) onclose();
       return;
     }
-    if (text === t0.title && outdated === t0.outdated) return onclose();
+    if (text === t0.title && level === levelOf(t0)) return onclose();
     const label = text !== t0.title ? `Renamed the ambition “${t0.title}” to “${text}”`
-      : `Marked the ambition “${text}” ${outdated ? "outdated" : "current"}`;
-    if (await change(label, () => saveTopic(t0.id, { title: text, outdated }))) onclose();
+      : `Marked the ambition “${text}” ${level}`;
+    if (await change(label, () => saveTopic(t0.id, { title: text, ...levelFields(level) }))) onclose();
   }
 
   async function addTo() {
@@ -79,7 +84,7 @@
     if (!topic) return;
     const k = mine.length;
     if (!confirm(`Delete the ambition “${topic.title}”${k ? ` and its ${k} ${k === 1 ? "note" : "notes"}` : ""}? `
-      + `What serves it loses its tick for it. (Undo brings it back.) To keep it as it was, mark it ⊘ outdated instead.`)) return;
+      + `What serves it loses its tick for it. (Undo brings it back.) To keep it as it was, mark it ☾ dormant or ⊘ outdated instead.`)) return;
     if (await change(`Deleted the ambition “${topic.title}”`, () => deleteTopic(topic.id))) onclose();
   }
 </script>
@@ -92,7 +97,12 @@
              placeholder="e.g. A model of the whole plant that people use" />
     </label>
     {#if t0}
-      <label class="check"><input type="checkbox" bind:checked={outdated} disabled={readonly} /> ⊘ Outdated: done, or let go (it stays, greyed, under <em>All</em>)</label>
+      <div class="levels" role="radiogroup" aria-label="Active, dormant or outdated">
+        {#each LEVELS as l (l)}
+          <label class="check"><input type="radio" name="amb-level" value={l} bind:group={level} disabled={readonly} /> {LEVEL_SAYS[l]}</label>
+        {/each}
+        <span class="hint">Dormant or outdated, it stays, greyed, under <em>All</em>.</span>
+      </div>
     {:else}
       <p class="hint">A subtopic of “{theme.title}” in Experiments: it becomes a column in the Ambitions view, to tick what serves it, and its notes are kept there.</p>
     {/if}
@@ -152,6 +162,7 @@
   .amb-form label.wide { display: grid; gap: 0.25rem; font-size: 0.82rem; color: var(--ink-soft); }
   .check { display: flex; gap: 0.4rem; align-items: center; font-size: 0.84rem; }
   .check input { width: auto; }
+  .levels { display: grid; gap: 0.2rem; }
   .hint { font-size: 0.8rem; color: var(--ink-soft); margin: 0; }
   .row { display: flex; gap: 0.4rem; align-items: center; }
   .spacer { flex: 1; }

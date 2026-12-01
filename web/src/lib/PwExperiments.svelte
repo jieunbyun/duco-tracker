@@ -153,14 +153,14 @@
       {#each candidates as g (g.top.id)}
         <div class="group">
           {#if g.self}
-            <button type="button" class="cand top" class:outdated={g.top.outdated} disabled={busy} onclick={() => link(g.top)}>
+            <button type="button" class="cand top" class:outdated={g.top.outdated} class:dormant={g.top.dormant} disabled={busy} onclick={() => link(g.top)}>
               <span>{g.top.title}</span><span class="meta">topic · {everyNote(g.top).length} notes</span>
             </button>
           {:else}
             <h5>{g.top.title}</h5>
           {/if}
           {#each g.subs as s (s.id)}
-            <button type="button" class="cand" class:outdated={s.outdated} disabled={busy} onclick={() => link(s)}>
+            <button type="button" class="cand" class:outdated={s.outdated} class:dormant={s.dormant} disabled={busy} onclick={() => link(s)}>
               <span>{s.title}</span><span class="meta">{notesOf(s).length} notes</span>
             </button>
           {/each}
@@ -188,7 +188,7 @@
 
   {#each mine as t (t.id)}
     {@const all = everyNote(t)}
-    <div class="exp" class:outdated={t.outdated}>
+    <div class="exp" class:outdated={t.outdated} class:dormant={t.dormant}>
       <div class="exp-head">
         <button type="button" class="caret" aria-expanded={opened.has(t.id)} onclick={() => toggle(t.id)}>
           <span aria-hidden="true">{opened.has(t.id) ? "▾" : "▸"}</span> {pathOf(t)}
@@ -240,6 +240,7 @@
   .cand.top { font-weight: 600; }
   .cand:hover { border-color: var(--ink-soft); }
   .cand.outdated span:first-child { text-decoration: line-through; color: var(--ink-soft); }
+  .cand.dormant span:first-child { color: var(--ink-soft); }
   .meta { font-size: 0.74rem; color: var(--ink-soft); font-weight: 400; white-space: nowrap; }
   .new label { display: grid; gap: 0.2rem; font-size: 0.8rem; color: var(--ink-soft); }
   .row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
@@ -248,6 +249,7 @@
   .tag.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
   .exp { border: 1px solid var(--rule); border-left: 3px solid var(--accent); }
   .exp.outdated { opacity: 0.6; }
+  .exp.dormant { opacity: 0.8; }
   .exp-head { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.4rem; }
   .caret { flex: 1; min-width: 0; text-align: left; background: none; border: none; padding: 0; font-size: 0.86rem; font-weight: 600; color: var(--ink); }
   .mini-link { font-size: 0.74rem; white-space: nowrap; }

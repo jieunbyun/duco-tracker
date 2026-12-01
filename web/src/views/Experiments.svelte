@@ -13,8 +13,8 @@
 <script lang="ts">
   // Experiments: what were Tips, Failures, Practice and Diary, in one place, laid out
   // like the Logbook. Umbrella topics with subtopics, notes under either, each note
-  // tagged and in your own order (drag ⠿), marked ⊘ outdated (notes, topics and subtopics alike);
-  // a note can be ☾ dormant too, between active and outdated (0082).
+  // tagged and in your own order (drag ⠿), each active, ☾ dormant or ⊘ outdated (notes, topics and
+  // subtopics alike: 0070, 0082, 0083).
   // One topic is the theme of your ambitions (0081): its subtopics are the ambitions on Pathways; it
   // is always there (its title yours to change) and cannot be deleted.
   import { tick } from "svelte";
@@ -46,26 +46,35 @@
   $effect(() => {
     Object.assign(last, { view, tag, query, opened });
   });
-  // outdated notes folded away, behind "▸ N outdated" in each topic (and month): your choice, kept
-  const FOLD_OUTDATED = "exp.foldOutdated";
-  let foldOutdated = $state((() => { try { return localStorage.getItem(FOLD_OUTDATED) === "1"; } catch { return false; } })());
-  function setFoldOutdated(on: boolean) {
-    foldOutdated = on;
-    shownOutdated = new Set();
-    try { localStorage.setItem(FOLD_OUTDATED, on ? "1" : "0"); } catch { /* kept for this visit only */ }
+  // dormant and outdated notes folded away, each behind "▸ N dormant" / "▸ N outdated" in each topic
+  // (and month): each your choice, kept
+  type Folded = "dormant" | "outdated";
+  const FOLDED: Folded[] = ["dormant", "outdated"];
+  const FOLD_KEY: Record<Folded, string> = { dormant: "exp.foldDormant", outdated: "exp.foldOutdated" };
+  const foldedAt = (l: Folded) => { try { return localStorage.getItem(FOLD_KEY[l]) === "1"; } catch { return false; } };
+  let folding = $state<Record<Folded, boolean>>({ dormant: foldedAt("dormant"), outdated: foldedAt("outdated") });
+  function setFolding(l: Folded, on: boolean) {
+    folding = { ...folding, [l]: on };
+    shownFolded = new Set([...shownFolded].filter((k) => !k.startsWith(`${l}|`)));
+    try { localStorage.setItem(FOLD_KEY[l], on ? "1" : "0"); } catch { /* kept for this visit only */ }
   }
-  // the topics (by id) and months ("m:YYYY-MM") whose folded outdated notes are opened
-  let shownOutdated = $state(new Set<string>());
-  function flipOutdated(key: string) {
-    const s = new Set(shownOutdated);
+  // the folds opened: "<level>|<topic id>", or "<level>|m:YYYY-MM" for a month
+  let shownFolded = $state(new Set<string>());
+  function flipFolded(key: string) {
+    const s = new Set(shownFolded);
     if (s.has(key)) s.delete(key);
     else s.add(key);
-    shownOutdated = s;
+    shownFolded = s;
   }
-  /** Folding: the current notes, and the outdated ones set apart (none apart when not folding). */
-  const split = (rows: Note[]) => foldOutdated
-    ? { current: rows.filter((n) => !n.outdated), old: rows.filter((n) => n.outdated) }
-    : { current: rows, old: [] as Note[] };
+  /** Folding: the notes shown in place, and the dormant and outdated ones set apart (when folding them). */
+  const split = (rows: Note[]) => {
+    const apart = (n: Note) => { const l = levelOf(n); return l !== "active" && folding[l]; };
+    return {
+      current: rows.filter((n) => !apart(n)),
+      dormant: rows.filter((n) => apart(n) && levelOf(n) === "dormant"),
+      old: rows.filter((n) => apart(n) && levelOf(n) === "outdated"),
+    };
+  };
   function setView(v: "topics" | "date") {
     editing = null; // its form may not be in the other view
     view = v;
@@ -81,8 +90,8 @@
   let draft = $state(""); // the title or the note's text
   let draftTags = $state<Tag[]>([]);
   let draftTopic = $state(""); // where an edited note goes
-  let draftOutdated = $state(false); // ⊘ in a topic's edit form (the way on a phone, with no hover)
-  let draftLevel = $state<Level>("active"); // a note's: active, ☾ dormant or ⊘ outdated
+  // in an edit form (the way on a phone, with no hover): a note's or topic's level, active, ☾ dormant or ⊘ outdated
+  let draftLevel = $state<Level>("active");
   let saving = $state(false);
 
   async function load() {
@@ -231,7 +240,7 @@
     editing = { kind: "rename", id: t.id };
     draft = t.title;
     draftTags = [...t.tags];
-    draftOutdated = t.outdated;
+    draftLevel = levelOf(t);
     focusDraft();
   }
   function startNote(t: Topic) {
@@ -284,9 +293,9 @@
     } else if (e.kind === "rename") {
       const was = topics.find((x) => x.id === e.id)!;
       const label = was.title !== text ? `Renamed “${was.title}” to “${text}”`
-        : was.outdated !== draftOutdated ? `Marked “${text}” ${draftOutdated ? "outdated" : "current"}`
+        : levelOf(was) !== draftLevel ? `Marked “${text}” ${draftLevel}`
         : `Changed the tags on “${text}”`;
-      await change(label, () => saveTopic(e.id, { title: text, tags: draftTags, outdated: draftOutdated }));
+      await change(label, () => saveTopic(e.id, { title: text, tags: draftTags, ...levelFields(draftLevel) }));
     } else if (e.kind === "note") {
       last.tags = [...draftTags];
       const t = topics.find((x) => x.id === e.topic)!;
@@ -328,13 +337,14 @@
     notes = notes.map((x) => (x.id === n.id ? { ...x, ...fields } : x));
     await change(`Marked a note ${to}`, () => saveNote(n.id, fields));
   }
-  async function setTopicOutdated(t: Topic, on: boolean) {
-    topics = topics.map((x) => (x.id === t.id ? { ...x, outdated: on } : x));
-    await change(`Marked “${t.title}” ${on ? "outdated" : "current"}`, () => saveTopic(t.id, { outdated: on }));
+  async function setTopicLevel(t: Topic, to: Level) {
+    const fields = levelFields(to);
+    topics = topics.map((x) => (x.id === t.id ? { ...x, ...fields } : x));
+    await change(`Marked “${t.title}” ${to}`, () => saveTopic(t.id, fields));
   }
 
   // drag to reorder: shown at once, saved behind
-  /** Only some of the rows were shown and dragged (a tag or search picked, or outdated notes folded
+  /** Only some of the rows were shown and dragged (a tag or search picked, or dormant or outdated notes folded
    *  away): the dragged ones in their new order, every other row kept in its place. */
   const merged = (rows: { id: string }[], ids: string[]) => {
     if (ids.length >= rows.length) return ids;
@@ -373,11 +383,6 @@
   </div>
 {/snippet}
 
-{#snippet outToggle()}
-  <button type="button" class="tag out-toggle" class:on={draftOutdated} aria-pressed={draftOutdated}
-          onclick={() => (draftOutdated = !draftOutdated)}>⊘ Outdated</button>
-{/snippet}
-
 {#snippet levelPicker()}
   <div class="tags levels" role="group" aria-label="Active, dormant or outdated">
     {#each LEVELS as l (l)}
@@ -388,28 +393,26 @@
   </div>
 {/snippet}
 
-{#snippet dormMark(n: Note)}
+{#snippet dormMark(on: boolean, what: string, flip: () => void)}
   <!-- ☾ before ⊘, the same way: always there once dormant; else on hover -->
-  {@const on = levelOf(n) === "dormant"}
   <button type="button" class="out dorm" class:on disabled={saving || !!editing} aria-pressed={on}
-          title={on ? "Dormant — click to make this note active again" : "Mark this note dormant: resting, not in play now, but it may come back"}
-          aria-label={on ? "Dormant: make this note active" : "Mark this note dormant"}
-          onclick={() => setLevel(n, on ? "active" : "dormant")}>☾</button>
+          title={on ? `Dormant — click to make ${what} active again` : `Mark ${what} dormant: resting, not in play now, but it may come back`}
+          aria-label={on ? `Dormant: make ${what} active` : `Mark ${what} dormant`} onclick={flip}>☾</button>
 {/snippet}
 
 {#snippet outMark(on: boolean, what: string, flip: () => void)}
   <!-- ⊘ at the far right: always there once outdated; else on hover (and not on a phone, which
        uses ⊘ Outdated in the edit form instead) -->
   <button type="button" class="out" class:on disabled={saving || !!editing} aria-pressed={on}
-          title={on ? `Outdated — click to mark ${what} current again` : `Mark ${what} outdated`}
-          aria-label={on ? `Outdated: mark ${what} current` : `Mark ${what} outdated`} onclick={flip}>⊘</button>
+          title={on ? `Outdated — click to make ${what} active again` : `Mark ${what} outdated`}
+          aria-label={on ? `Outdated: make ${what} active` : `Mark ${what} outdated`} onclick={flip}>⊘</button>
 {/snippet}
 
 {#snippet titleForm(label: string, t: Topic | null = null)}
   <form class="title-form" onsubmit={submit}>
     <input class="draft" bind:value={draft} placeholder={label} aria-label={label} onkeydown={keys} />
     {@render tagPicker()}
-    {#if t}{@render outToggle()}{/if}
+    {#if t}{@render levelPicker()}{/if}
     {#if t && !t.ambitions}<button type="button" class="danger" onclick={() => removeTopic(t)}>Delete</button>{/if}
     <button class="primary" disabled={!draft.trim() || saving}>Save</button>
     <button type="button" onclick={cancel}>Cancel</button>
@@ -464,16 +467,17 @@
           {#if levelOf(n) !== "active"}<span class="date">· {levelOf(n)}</span>{/if}
         </span>
       </div>
-      {@render dormMark(n)}
+      {@render dormMark(levelOf(n) === "dormant", "this note", () => setLevel(n, levelOf(n) === "dormant" ? "active" : "dormant"))}
       {@render outMark(n.outdated, "this note", () => setLevel(n, n.outdated ? "active" : "outdated"))}
     </div>
   {/if}
 {/snippet}
 
-{#snippet outdatedFold(key: string, old: Note[], t: Topic | null = null)}
-  {@const open = shownOutdated.has(key)}
-  <button class="old-fold" aria-expanded={open} onclick={() => flipOutdated(key)}>
-    <span aria-hidden="true">{open ? "▾" : "▸"}</span> {old.length} outdated
+{#snippet levelFold(level: Folded, at: string, old: Note[], t: Topic | null = null)}
+  {@const key = `${level}|${at}`}
+  {@const open = shownFolded.has(key)}
+  <button class="old-fold" aria-expanded={open} onclick={() => flipFolded(key)}>
+    <span aria-hidden="true">{open ? "▾" : "▸"}</span> {old.length} {level}
   </button>
   {#if open}
     <div class="old-notes">
@@ -489,12 +493,12 @@
   {@const parts = split(notesOf(t))}
   {@const list = parts.current}
   {@const subs = subsOf(t).filter(topicShows)}
-  <div class="topic" class:sub class:outdated={t.outdated} data-topic={t.id}>
+  <div class="topic" class:sub class:outdated={t.outdated} class:dormant={levelOf(t) === "dormant"} data-topic={t.id}>
     {#if editing?.kind === "rename" && editing.id === t.id}
       {@render titleForm(sub ? "Subtopic" : "Topic", t)}
     {:else}
       <header>
-        <!-- the caret folds; the title opens it for editing (its name, tags, outdated, or delete) -->
+        <!-- the caret folds; the title opens it for editing (its name, tags, level, or delete) -->
         <span class="head">
           <button class="fold" aria-expanded={isOpen(t)} aria-label={`${isOpen(t) ? "Fold" : "Open"} “${t.title}”`}
                   onclick={() => fold(t)}>
@@ -527,7 +531,9 @@
           <button class="mini" onclick={() => startNote(t)} disabled={!!editing}>+ Note</button>
           {#if !sub}<button class="mini" onclick={() => startTopic(t.id)} disabled={!!editing}>+ Subtopic</button>{/if}
         </span>
-        {@render outMark(t.outdated, sub ? "this subtopic" : "this topic", () => setTopicOutdated(t, !t.outdated))}
+        {@render dormMark(levelOf(t) === "dormant", sub ? "this subtopic" : "this topic",
+                          () => setTopicLevel(t, levelOf(t) === "dormant" ? "active" : "dormant"))}
+        {@render outMark(t.outdated, sub ? "this subtopic" : "this topic", () => setTopicLevel(t, t.outdated ? "active" : "outdated"))}
         </span>
       </header>
     {/if}
@@ -537,8 +543,9 @@
         {#if list.length}
           <Sortable items={list} row={noteRow} onreorder={(ids) => reorderNotes(t, ids)} disabled={saving || !!editing} />
         {/if}
-        {#if parts.old.length}{@render outdatedFold(t.id, parts.old, t)}{/if}
-        {#if !list.length && !parts.old.length && !(editing?.kind === "note" && editing.topic === t.id) && !subs.length}
+        {#if parts.dormant.length}{@render levelFold("dormant", t.id, parts.dormant, t)}{/if}
+        {#if parts.old.length}{@render levelFold("outdated", t.id, parts.old, t)}{/if}
+        {#if !list.length && !parts.dormant.length && !parts.old.length && !(editing?.kind === "note" && editing.topic === t.id) && !subs.length}
           <p class="muted empty">No notes yet.</p>
         {/if}
         {#if !sub}
@@ -560,7 +567,7 @@
   <p class="muted intro">
     Topics, their subtopics, and notes under each — tagged Tip, Hypothesis, Practice, Self, Innovation, Modelling or Teaching (a topic's
     tags count for everything under it). Drag ⠿ to put them in
-    order; mark a note ☾ dormant when it rests for now (it may come back), or ⊘ outdated when it no longer holds. The subtopics of your ambitions theme are your ambitions on Pathways.
+    order; mark one ☾ dormant when it rests for now (it may come back), or ⊘ outdated when it no longer holds. The subtopics of your ambitions theme are your ambitions on Pathways.
     Only you see them.
   </p>
   {#if error}<p class="error">{error}</p>{/if}
@@ -584,8 +591,11 @@
         {/each}
       </div>
       <span class="spacer"></span>
-      <button class="mini" class:on={foldOutdated} aria-pressed={foldOutdated} onclick={() => setFoldOutdated(!foldOutdated)}
-              title={foldOutdated ? "Show outdated notes in place again" : "Fold outdated notes away, behind a line in each topic"}>⊘ Fold outdated</button>
+      {#each FOLDED as l (l)}
+        <button class="mini" class:on={folding[l]} aria-pressed={folding[l]} onclick={() => setFolding(l, !folding[l])}
+                title={folding[l] ? `Show ${l} notes in place again` : `Fold ${l} notes away, behind a line in each topic`}
+                >{l === "dormant" ? "☾" : "⊘"} Fold {l}</button>
+      {/each}
       <button class="mini" onclick={exportAll} disabled={!topics.length} title="As a Markdown file, to keep on OneDrive">Export</button>
     </div>
     {#if filtering}
@@ -598,7 +608,8 @@
         {@const parts = split(m.rows)}
         <h2 class="month">{m.label} <span class="muted count">{m.rows.length}</span></h2>
         {#each parts.current as n (n.id)}{@render noteRow(n)}{/each}
-        {#if parts.old.length}{@render outdatedFold(`m:${m.key}`, parts.old)}{/if}
+        {#if parts.dormant.length}{@render levelFold("dormant", `m:${m.key}`, parts.dormant)}{/if}
+        {#if parts.old.length}{@render levelFold("outdated", `m:${m.key}`, parts.old)}{/if}
       {:else}
         <p class="muted">{filtering ? "Nothing matches." : "No notes yet. Add them under a topic, in Topics."}</p>
       {/each}
@@ -628,7 +639,7 @@
   .count, .empty { font-family: var(--font-ui); font-size: 0.8rem; }
   .empty { margin: 0.3rem 0; }
   .mini.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-  /* outdated notes folded away: one quiet line, opened in place */
+  /* dormant or outdated notes folded away: one quiet line each, opened in place */
   .old-fold {
     display: block; margin: 0.25rem 0 0.1rem; padding: 0.1rem 0.2rem; border: none; background: none;
     font-family: var(--font-ui); font-size: 0.78rem; color: var(--ink-soft); cursor: pointer;
@@ -691,10 +702,12 @@
   .out.dorm.on { color: var(--accent); }
   /* no hover on a phone: only the outdated (and dormant) ones show it; the edit form does the rest */
   @media (hover: none) { .out:not(.on) { display: none; } }
-  .out-toggle.on { background: var(--danger); border-color: var(--danger); color: var(--paper); }
   /* an outdated topic: its title in grey, and what is under it faded */
   .topic.outdated > header .name { color: var(--ink-soft); }
   .topic.outdated > .inside { opacity: 0.6; }
+  /* a dormant one: its title quieter, what is under it a little faded */
+  .topic.dormant > header .name { color: var(--ink-soft); }
+  .topic.dormant > .inside { opacity: 0.8; }
   /* the text runs inline; its tags and date float right after it (see .meta) */
   .note-main { flex: 1; min-width: 0; display: flow-root; }
   .note-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.95rem; }

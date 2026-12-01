@@ -208,7 +208,7 @@
   const firstNote = (id: string) => (expNotes.find((n) => n.topic_id === id && !n.outdated && !n.dormant)
     ?? expNotes.find((n) => n.topic_id === id && !n.outdated))?.body ?? null;
   const allAmbs = $derived<Amb[]>(themed // in your order
-    ? ambTopics.map((t) => ({ id: t.id, title: t.title, detail: firstNote(t.id), active: !t.outdated }))
+    ? ambTopics.map((t) => ({ id: t.id, title: t.title, detail: firstNote(t.id), active: !t.outdated && !t.dormant }))
     : ambitionsIn(nodes).map(eff).map((a) => ({ id: a.id, title: a.title, detail: a.detail, active: a.status === "active" })));
   // colours: by when each was made, so they stay put
   const ambsByAge = $derived(themed ? [...ambTopics].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((t) => t.id)

@@ -2,7 +2,7 @@
 // with subtopics, and notes under either, each note tagged Tip, Hypothesis,
 // Practice, Self, Innovation (0067), Modelling (0069) and/or Teaching (0079), and active, dormant (☾, 0082: resting,
 // not in play now, but it may come back) or outdated (⊘: it no longer holds);
-// a topic or subtopic can be marked outdated too (0070). One umbrella topic is the theme of your
+// a topic or subtopic can be marked outdated too (0070), or dormant (0083). One umbrella topic is the theme of your
 // ambitions (0081): always there (made when missing; it cannot be deleted), its title yours to change, and
 // its subtopics are the ambitions Pathways ticks its activities for.
 // Both topics and notes are in your own order (sort_order 10, 20, 30…).
@@ -14,27 +14,31 @@ export const TAG_LABEL: Record<Tag, string> = {
   tip: "Tip", hypothesis: "Hypothesis", practice: "Practice", self: "Self", innovation: "Innovation", modelling: "Modelling", teaching: "Teaching",
 };
 
-/** tags (0068): none needed; they count for everything under the topic. outdated: 0070. */
+/** tags (0068): none needed; they count for everything under the topic. outdated: 0070. dormant: 0083. */
 export type Topic = {
-  id: string; parent_id: string | null; title: string; tags: Tag[]; outdated: boolean; sort_order: number; created_at: string;
+  id: string; parent_id: string | null; title: string; tags: Tag[]; outdated: boolean; dormant: boolean; sort_order: number; created_at: string;
   ambitions?: boolean; // the theme of your ambitions (0081)
 };
 const TOPIC_COLS = "id, parent_id, title, tags, outdated, sort_order, created_at";
+/** The topic columns from later SQL files, each dropped (for this visit) when its file is not run yet. */
+const topicExtra = new Set(["ambitions", "dormant"]);
+const topicCols = () => [TOPIC_COLS, ...topicExtra].join(", ");
+const asTopic = (t: Omit<Topic, "dormant"> & { dormant?: boolean }): Topic => ({ ...t, dormant: !!t.dormant });
 const NOTE_COLS = "id, topic_id, body, tags, outdated, noted_on, sort_order, created_at";
 /** Dormant notes are there once 0082 is run; till then every note is active or outdated. */
 let dormancy: boolean | null = null;
 const noteCols = () => (dormancy === false ? NOTE_COLS : `${NOTE_COLS}, dormant`);
 const asNote = (n: Omit<Note, "dormant"> & { dormant?: boolean }): Note => ({ ...n, dormant: !!n.dormant });
 
-/** A note's level: active, dormant (☾) or outdated (⊘). */
+/** A note's, topic's or subtopic's level: active, dormant (☾) or outdated (⊘). */
 export type Level = "active" | "dormant" | "outdated";
 export const LEVELS: Level[] = ["active", "dormant", "outdated"];
 export const LEVEL_LABEL: Record<Level, string> = { active: "Active", dormant: "☾ Dormant", outdated: "⊘ Outdated" };
-export const levelOf = (n: Pick<Note, "outdated" | "dormant">): Level => (n.outdated ? "outdated" : n.dormant ? "dormant" : "active");
-/** The fields that set a note to that level. */
+export const levelOf = (n: { outdated: boolean; dormant?: boolean }): Level => (n.outdated ? "outdated" : n.dormant ? "dormant" : "active");
+/** The fields that set a note (or topic) to that level. */
 export const levelFields = (l: Level): Pick<Note, "outdated" | "dormant"> => ({ outdated: l === "outdated", dormant: l === "dormant" });
 /** "3 notes · 1 dormant · 2 outdated" */
-export function noteCount(rows: Pick<Note, "outdated" | "dormant">[]): string {
+export function noteCount(rows: { outdated: boolean; dormant?: boolean }[]): string {
   const d = rows.filter((n) => levelOf(n) === "dormant").length;
   const o = rows.filter((n) => n.outdated).length;
   return `${rows.length} ${rows.length === 1 ? "note" : "notes"}${d ? ` · ${d} dormant` : ""}${o ? ` · ${o} outdated` : ""}`;
@@ -63,11 +67,15 @@ async function check<T>(q: PromiseLike<{ data: T | null; error: { message: strin
  * here when it is missing, first among the topics.
  */
 export async function loadExperiments(): Promise<{ topics: Topic[]; notes: Note[]; themed: boolean }> {
-  const topicsQ = async () => {
-    const r = await supabase.from("exp_topic").select(`${TOPIC_COLS}, ambitions`).order("sort_order").order("created_at");
-    if (r.error && /ambitions/.test(r.error.message)) return { themed: false, rows: await check<Topic[]>(supabase.from("exp_topic").select(TOPIC_COLS).order("sort_order").order("created_at")) };
+  const topicsQ = async (): Promise<{ themed: boolean; rows: Topic[] }> => {
+    const r = await supabase.from("exp_topic").select(topicCols()).order("sort_order").order("created_at");
+    const gone = r.error && [...topicExtra].find((c) => r.error!.message.includes(c));
+    if (gone) {
+      topicExtra.delete(gone);
+      return topicsQ();
+    }
     if (r.error) throw new Error(r.error.message);
-    return { themed: true, rows: (r.data ?? []) as Topic[] };
+    return { themed: topicExtra.has("ambitions"), rows: ((r.data ?? []) as unknown as Topic[]).map(asTopic) };
   };
   const notesQ = async (): Promise<Note[]> => {
     const r = await supabase.from("exp_note").select(noteCols()).order("sort_order").order("created_at");
@@ -85,8 +93,8 @@ export async function loadExperiments(): Promise<{ topics: Topic[]; notes: Note[
     const top = topics.filter((x) => !x.parent_id);
     const { data, error } = await supabase.from("exp_topic")
       .insert({ title: THEME_TITLE, parent_id: null, tags: ["innovation"], ambitions: true, sort_order: top.length ? Math.min(...top.map((x) => x.sort_order)) - 10 : 0 })
-      .select(`${TOPIC_COLS}, ambitions`).single();
-    if (data) topics.unshift(data as Topic);
+      .select(topicCols()).single();
+    if (data) topics.unshift(asTopic(data as unknown as Topic));
     else if (error && !/duplicate|unique/i.test(error.message)) throw new Error(error.message);
     else return loadExperiments(); // made meanwhile, elsewhere
   }
@@ -100,9 +108,13 @@ export function ambitionsOf(topics: Topic[]): { theme: Topic | null; ambitions: 
 }
 
 export async function addTopic(title: string, parent_id: string | null, tags: Tag[], sort_order: number): Promise<Topic> {
-  return check<Topic>(supabase.from("exp_topic").insert({ title, parent_id, tags, sort_order }).select(TOPIC_COLS).single());
+  return asTopic(await check<Topic>(supabase.from("exp_topic").insert({ title, parent_id, tags, sort_order }).select(topicCols()).single()));
 }
-export async function saveTopic(id: string, fields: Partial<Pick<Topic, "title" | "tags" | "outdated" | "sort_order">>): Promise<void> {
+export async function saveTopic(id: string, fields: Partial<Pick<Topic, "title" | "tags" | "outdated" | "dormant" | "sort_order">>): Promise<void> {
+  if (!topicExtra.has("dormant")) {
+    if (fields.dormant) throw new Error("Dormant topics need web/db/0083_exp_topic_dormant.sql run first, in the Supabase SQL editor.");
+    delete fields.dormant;
+  }
   await check(supabase.from("exp_topic").update(fields).eq("id", id));
 }
 /** Its subtopics and every note under them go with it. */
@@ -144,7 +156,7 @@ export function experimentsMarkdown(topics: Topic[], notes: Note[]): string {
     `- ${n.outdated ? "~~" : ""}${n.body.replace(/\n/g, "\n  ")}${n.outdated ? "~~ (outdated)" : n.dormant ? " (dormant)" : ""} ` +
     `_[${n.tags.map((t) => TAG_LABEL[t]).join(", ")} · ${n.noted_on}]_`;
   const tagged = (t: Topic) =>
-    (t.tags?.length ? ` _[${t.tags.map((x) => TAG_LABEL[x]).join(", ")}]_` : "") + (t.outdated ? " (outdated)" : "");
+    (t.tags?.length ? ` _[${t.tags.map((x) => TAG_LABEL[x]).join(", ")}]_` : "") + (t.outdated ? " (outdated)" : t.dormant ? " (dormant)" : "");
   for (const t of topics.filter((x) => !x.parent_id)) {
     lines.push(`## ${t.title}${tagged(t)}`, "", ...notesOf(t).map(note));
     for (const s of topics.filter((x) => x.parent_id === t.id)) lines.push("", `### ${s.title}${tagged(s)}`, "", ...notesOf(s).map(note));

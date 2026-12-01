@@ -329,9 +329,11 @@
       Drag ⠿ (or focus it and press ↑ ↓) to order topics, subtopics and notes, also with a tag or search picked: what is hidden keeps its place. Mark a note, topic or subtopic
       outdated with the ⊘ at the far right of its row, which shows when the pointer is over it (on a phone, open it and
       use <em>⊘ Outdated</em> in its form): it stays where it is, in grey, with ⊘ in red; click ⊘ again to make it current.
-      A note has a level in between too: <em>☾ dormant</em>, for one resting for now that may come back. Its ☾ sits just
+      A note, topic or subtopic has a level in between too: <em>☾ dormant</em>, for one resting for now that may come back. Its ☾ sits just
       before the ⊘ (on a phone, pick <em>Active</em>, <em>☾ Dormant</em> or <em>⊘ Outdated</em> in its form); it stays in place, a little
-      quieter, and each topic counts its dormant notes beside its outdated ones. Click ☾ again to make it active. <em>⊘ Fold outdated</em>, at the right of the bar, folds
+      quieter, and each topic counts its dormant notes beside its outdated ones. Click ☾ again to make it active. A dormant
+      ambition shows on Pathways only under <em>All</em>, as an outdated one does. <em>☾ Fold dormant</em>, beside
+      <em>⊘ Fold outdated</em>, folds dormant notes away the same way, behind a <em>▸ N dormant</em> line. <em>⊘ Fold outdated</em>, at the right of the bar, folds
       outdated notes away behind one <em>▸ N outdated</em> line in each topic (and month, by date), which opens them in
       place; it stays so until you click it again. Click a note's text to change its text and
       tags, move it to another topic, or delete it; click a topic's or subtopic's title to rename it, change its tags, or
