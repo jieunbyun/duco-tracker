@@ -170,8 +170,7 @@ function* occurrences(start: Stamp, rrule: string, untilInstant: number): Genera
   }
 }
 
-/** Timed meetings from an .ics text whose start falls on a day in [from, to]. */
-export function meetingsInRange(text: string, from: string, to: string, opts: { allDay?: boolean } = {}): Meeting[] {
+function parseEvents(text: string): VEvent[] {
   const events: VEvent[] = [];
   let current: VEvent | null = null;
   for (const line of unfold(text)) {
@@ -179,6 +178,22 @@ export function meetingsInRange(text: string, from: string, to: string, opts: { 
     else if (/^END:VEVENT$/i.test(line)) { if (current) events.push(current); current = null; }
     else if (current) { const p = parseProp(line); if (p) current.props.push(p); }
   }
+  return events;
+}
+
+/**
+ * Cancelled: marked so (STATUS:CANCELLED), or — as Outlook leaves a meeting the
+ * organiser cancelled on your calendar until you remove it — titled so
+ * ("Canceled: …", "Cancelled: …").
+ */
+function isCancelled(e: VEvent): boolean {
+  return get(e, "STATUS")?.value.toUpperCase() === "CANCELLED" ||
+    /^\s*cancell?ed\s*:/i.test(unescapeText(get(e, "SUMMARY")?.value ?? ""));
+}
+
+/** Timed meetings from an .ics text whose start falls on a day in [from, to]. */
+export function meetingsInRange(text: string, from: string, to: string, opts: { allDay?: boolean } = {}): Meeting[] {
+  const events = parseEvents(text);
 
   const [fy, fm, fd] = from.split("-").map(Number);
   const [ty, tm, td] = to.split("-").map(Number);
@@ -197,7 +212,7 @@ export function meetingsInRange(text: string, from: string, to: string, opts: { 
 
   const out: Meeting[] = [];
   const emit = (e: VEvent, startAt: number, lengthMs: number, key: string, allDay: boolean) => {
-    if (get(e, "STATUS")?.value.toUpperCase() === "CANCELLED") return;
+    if (isCancelled(e)) return;
     if (startAt < rangeStart || startAt >= rangeEnd) return;
     const s = localParts(startAt);
     const endAt = startAt + Math.max(lengthMs, 0);
@@ -263,12 +278,12 @@ export function meetingsInRange(text: string, from: string, to: string, opts: { 
   return out.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
 }
 
-/** Every UID+occurrence key in a calendar, for telling "not in range" from "gone". */
+/** The UIDs of the events in a calendar that are not cancelled, for telling "not in range" (moved) from "gone". */
 export function eventUids(text: string): Set<string> {
   const uids = new Set<string>();
-  for (const line of unfold(text)) {
-    const m = line.match(/^UID[:;](?:.*:)?(.*)$/i);
-    if (m) uids.add(m[1].trim());
+  for (const e of parseEvents(text)) {
+    const uid = get(e, "UID")?.value.trim();
+    if (uid && !isCancelled(e)) uids.add(uid);
   }
   return uids;
 }
