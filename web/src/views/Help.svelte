@@ -182,7 +182,7 @@
       type of work (Publications, Grant Writing, Awards, Teaching, then Outreach and objectives when there are any).
       Your ambitions are the subtopics of one theme in Experiments (“Innovation ambitions” to begin with: its title is
       yours to change as the theme moves on, and it cannot be deleted). Add one with <em>+ Ambition</em>; click its
-      name to open it at the side: rename it, mark it ⊘ outdated when it is done or let go (it shows, greyed, under
+      name to open it at the side: rename it, mark it ☾ dormant when it rests for now or ⊘ outdated when it is done or let go (either way it shows, greyed, under
       <em>All</em>), and read, add (Enter) and drag ⠿ to reorder its notes — the same notes as in Experiments (<em>Experiments ›</em>),
       the first one that holds shown under its name. Drag its ⠿ (or press ← → on it) to put them in your order —
       each keeps its colour. Click a cell to tick
