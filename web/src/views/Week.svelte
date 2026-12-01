@@ -528,7 +528,7 @@
   }
   let moveDate = $state("");
   function openMoveTo(t: Todo, s: Slot) {
-    moveDate = s.planned_on;
+    moveDate = today(); // today, to start from
     panel = { kind: "moveTo", todo: t, slot: s };
   }
 
