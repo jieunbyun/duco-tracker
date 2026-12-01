@@ -183,7 +183,7 @@
       Your ambitions are the subtopics of one theme in Experiments (“Innovation ambitions” to begin with: its title is
       yours to change as the theme moves on, and it cannot be deleted). Add one with <em>+ Ambition</em>; click its
       name to open it at the side: rename it, mark it ⊘ outdated when it is done or let go (it shows, greyed, under
-      <em>All</em>), and read and add its notes (Enter) — the same notes as in Experiments (<em>Experiments ›</em>),
+      <em>All</em>), and read, add (Enter) and drag ⠿ to reorder its notes — the same notes as in Experiments (<em>Experiments ›</em>),
       the first one that holds shown under its name. Drag its ⠿ (or press ← → on it) to put them in your order —
       each keeps its colour. Click a cell to tick
       an activity for an ambition, or untick it: an activity can serve several. A hollow square means it serves that
@@ -205,7 +205,7 @@
       item itself), <em>In Planning</em> for one linked to a Planning project (the project's details and its milestones,
       as in Planning — saving there updates the map) and <em>Experiments</em>: the topics and subtopics from Experiments
       on it. Link one already there with <em>+ Existing…</em> (find it by its title or notes), or start one with
-      <em>+ New</em> (a subtopic under a topic, or a topic of its own); open one to read its notes and add one (Enter),
+      <em>+ New</em> (a subtopic under a topic, or a topic of its own); open one to read its notes, add one (Enter) or drag ⠿ to reorder them,
       <em>Experiments ›</em> to change it there, ✕ to unlink it (it stays in Experiments). A topic can be on several
       items. A card counts its experiments. Needs <code>0076_pw_experiments.sql</code>. Above the map, <em>Not on the
       map yet</em> holds your live Planning projects not on it: drag one into a lane, or focus it and press Enter for its area's lane. Type in its box to find a project by name: it shows

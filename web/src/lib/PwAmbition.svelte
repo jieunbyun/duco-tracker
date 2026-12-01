@@ -3,11 +3,12 @@
   // Its title, whether it still stands (☾ dormant, resting for now; ⊘ outdated, done or let go), and its notes,
   // added here or in Experiments (›). A new one: just its title, put last among them.
   import { untrack } from "svelte";
-  import { addTopic, saveTopic, deleteTopic, addNote, saveNote, TAG_LABEL, levelOf, levelFields, noteCount, LEVELS } from "./experiments";
+  import { addTopic, saveTopic, deleteTopic, addNote, saveNote, TAG_LABEL, levelOf, levelFields, noteCount, LEVELS, placesOf } from "./experiments";
   import type { Topic, Note, Tag, Level } from "./experiments";
   import { undoable } from "./undo.svelte";
   import { fmtDay } from "./dates";
   import Linked from "./Linked.svelte";
+  import Sortable from "./Sortable.svelte";
 
   type Props = {
     topic: Topic | null; // null: a new ambition
@@ -80,6 +81,12 @@
     change(`Marked a note ${l}`, () => saveNote(n.id, levelFields(l)));
   }
 
+  /** Drag ⠿ (or the arrow keys on it): the notes in your order, as in Experiments. */
+  async function reorder(ids: string[]) {
+    const moves = placesOf(mine, ids);
+    if (moves.length) await change(`Reordered notes in “${topic?.title ?? ""}”`, async () => { for (const m of moves) await saveNote(m.id, { sort_order: m.sort_order }); });
+  }
+
   async function remove() {
     if (!topic) return;
     const k = mine.length;
@@ -123,7 +130,7 @@
         <h3>Notes</h3>
         <span class="muted small">{noteCount(mine)} · {serving} {serving === 1 ? "activity serves" : "activities serve"} it</span>
         <span class="spacer"></span>
-        <a class="mini-link" href={`#/experiments?t=${topic.id}`} title="Open it in Experiments, to reorder, retag or move its notes">Experiments ›</a>
+        <a class="mini-link" href={`#/experiments?t=${topic.id}`} title="Open it in Experiments, to retag or move its notes">Experiments ›</a>
       </div>
       {#if !readonly}
         <textarea rows="2" bind:value={noteText} disabled={busy}
@@ -131,9 +138,16 @@
                   onkeydown={(ev) => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); addTo(); } }}></textarea>
       {/if}
       {#if mine.length}
-        <ul>
-          {#each mine as n (n.id)}
-            <li class:outdated={n.outdated} class:dormant={levelOf(n) === "dormant"}>
+        <div class="nlist"><Sortable items={mine} row={noteRow} onreorder={reorder} disabled={busy || readonly} /></div>
+      {:else}
+        <p class="muted small">No notes yet.</p>
+      {/if}
+    </div>
+  {/if}
+</div>
+
+{#snippet noteRow(n: Note)}
+            <div class="nrow" class:outdated={n.outdated} class:dormant={levelOf(n) === "dormant"}>
               <span class="when">{fmtDay(n.noted_on)}</span>
               <span class="body"><Linked text={n.body} /></span>
               {#if !readonly}
@@ -146,15 +160,8 @@
                         aria-label={n.outdated ? "Outdated: make it active" : "Mark it outdated"} onclick={() => flip(n, "outdated")}>⊘</button>
                 </span>
               {/if}
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p class="muted small">No notes yet.</p>
-      {/if}
-    </div>
-  {/if}
-</div>
+            </div>
+{/snippet}
 
 <style>
   .pw-amb { font-family: var(--font-ui); display: grid; gap: 1rem; }
@@ -173,15 +180,15 @@
   .notes-head h3 { margin: 0; font-size: 0.95rem; }
   .small { font-size: 0.78rem; margin: 0; }
   .mini-link { font-size: 0.76rem; white-space: nowrap; }
-  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
-  li { display: grid; grid-template-columns: auto 1fr auto; gap: 0 0.6rem; font-size: 0.85rem; align-items: start; }
-  li .when { font-size: 0.72rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; padding-top: 0.12rem; white-space: nowrap; }
-  li .body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
-  li.outdated .body { color: var(--ink-soft); opacity: 0.75; }
-  li.dormant .body { color: var(--ink-soft); }
+  .nlist :global(ul.sortable > li) { padding: 0.18rem 0; }
+  .nrow { display: grid; grid-template-columns: auto 1fr auto; gap: 0 0.6rem; font-size: 0.85rem; align-items: start; }
+  .nrow .when { font-size: 0.72rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; padding-top: 0.12rem; white-space: nowrap; }
+  .nrow .body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+  .nrow.outdated .body { color: var(--ink-soft); opacity: 0.75; }
+  .nrow.dormant .body { color: var(--ink-soft); }
   .marks { display: flex; }
   .out { padding: 0 0.3rem; border: none; background: none; color: var(--ink-soft); opacity: 0.4; font-size: 0.95rem; line-height: 1.3; }
-  li:hover .out, .out:focus-visible { opacity: 0.8; }
+  .nrow:hover .out, .out:focus-visible { opacity: 0.8; }
   .out.on { opacity: 1; color: var(--danger); }
   .out.dorm.on { color: var(--accent); }
 </style>

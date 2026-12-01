@@ -1,12 +1,13 @@
 <script lang="ts">
   // The Experiments (topics and subtopics, 0066) on a Pathways item, kept up from the map: link
   // existing ones, start a new one, and add notes to them; the rest is done in Experiments (›).
-  import { TAGS, TAG_LABEL, addTopic, addNote, matches, noteCount } from "./experiments";
+  import { TAGS, TAG_LABEL, addTopic, addNote, saveNote, matches, noteCount, placesOf } from "./experiments";
   import type { Tag, Topic, Note } from "./experiments";
   import { linkExperiment, unlinkExperiment } from "./pathways";
   import { undoable } from "./undo.svelte";
   import { fmtDay } from "./dates";
   import Linked from "./Linked.svelte";
+  import Sortable from "./Sortable.svelte";
 
   type Props = {
     nodeId: string;
@@ -111,6 +112,11 @@
       noteText[t.id] = "";
     }
   }
+  /** Drag ⠿ (or the arrow keys on it): a topic's or subtopic's notes in your order, as in Experiments. */
+  async function reorder(t: Topic, ids: string[]) {
+    const moves = placesOf(notesOf(t), ids);
+    if (moves.length) await change(`Reordered notes in “${t.title}”`, async () => { for (const m of moves) await saveNote(m.id, { sort_order: m.sort_order }); });
+  }
   function toggleTag(list: Tag[], x: Tag): Tag[] {
     return list.includes(x) ? list.filter((y) => y !== x) : [...list, x];
   }
@@ -125,12 +131,16 @@
   </span>
 {/snippet}
 
+{#snippet noteList(t: Topic)}
+  <div class="nlist"><Sortable items={notesOf(t)} row={noteLine} onreorder={(ids) => reorder(t, ids)} disabled={busy} /></div>
+{/snippet}
+
 {#snippet noteLine(n: Note)}
-  <li class:outdated={n.outdated} class:dormant={n.dormant}>
+  <div class="nrow" class:outdated={n.outdated} class:dormant={n.dormant}>
     <span class="when">{fmtDay(n.noted_on)}</span>
     <span class="body"><Linked text={n.body} /></span>
     <span class="ntags">{n.tags.map((x) => TAG_LABEL[x]).join(", ")}{n.outdated ? " · outdated" : n.dormant ? " · dormant" : ""}</span>
-  </li>
+  </div>
 {/snippet}
 
 <div class="pw-exp">
@@ -205,11 +215,11 @@
                       onkeydown={(ev) => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); addTo(t); } }}></textarea>
             <div class="row">{@render tagPicker(noteTags, (l) => (noteTags = l))}</div>
           </div>
-          {#if notesOf(t).length}<ul>{#each notesOf(t) as n (n.id)}{@render noteLine(n)}{/each}</ul>{/if}
+          {#if notesOf(t).length}{@render noteList(t)}{/if}
           {#each subsOf(t) as s (s.id)}
             {#if notesOf(s).length}
               <h5>{s.title}</h5>
-              <ul>{#each notesOf(s) as n (n.id)}{@render noteLine(n)}{/each}</ul>
+              {@render noteList(s)}
             {/if}
           {/each}
           {#if !all.length}<p class="muted small">No notes yet.</p>{/if}
@@ -256,11 +266,11 @@
   .x { background: none; border: none; padding: 0 0.3rem; color: var(--ink-soft); font-size: 0.8rem; }
   .exp-body { padding: 0.2rem 0.6rem 0.6rem; display: grid; gap: 0.35rem; }
   .add { display: grid; gap: 0.3rem; }
-  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
-  li { display: grid; grid-template-columns: auto 1fr; gap: 0 0.6rem; font-size: 0.82rem; }
-  li .when { font-size: 0.72rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; padding-top: 0.1rem; }
-  li .body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
-  li .ntags { grid-column: 2; font-size: 0.7rem; color: var(--ink-soft); }
-  li.outdated .body { text-decoration: line-through; color: var(--ink-soft); }
-  li.dormant .body { color: var(--ink-soft); }
+  .nlist :global(ul.sortable > li) { padding: 0.15rem 0; }
+  .nrow { display: grid; grid-template-columns: auto 1fr; gap: 0 0.6rem; font-size: 0.82rem; }
+  .nrow .when { font-size: 0.72rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; padding-top: 0.1rem; }
+  .nrow .body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+  .nrow .ntags { grid-column: 2; font-size: 0.7rem; color: var(--ink-soft); }
+  .nrow.outdated .body { text-decoration: line-through; color: var(--ink-soft); }
+  .nrow.dormant .body { color: var(--ink-soft); }
 </style>
