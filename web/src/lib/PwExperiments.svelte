@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Experiments (topics and subtopics, 0066) on a Pathways item, kept up from the map: link
   // existing ones, start a new one, and add notes to them; the rest is done in Experiments (›).
-  import { TAGS, TAG_LABEL, addTopic, addNote, matches } from "./experiments";
+  import { TAGS, TAG_LABEL, addTopic, addNote, matches, noteCount } from "./experiments";
   import type { Tag, Topic, Note } from "./experiments";
   import { linkExperiment, unlinkExperiment } from "./pathways";
   import { undoable } from "./undo.svelte";
@@ -126,10 +126,10 @@
 {/snippet}
 
 {#snippet noteLine(n: Note)}
-  <li class:outdated={n.outdated}>
+  <li class:outdated={n.outdated} class:dormant={n.dormant}>
     <span class="when">{fmtDay(n.noted_on)}</span>
     <span class="body"><Linked text={n.body} /></span>
-    <span class="ntags">{n.tags.map((x) => TAG_LABEL[x]).join(", ")}{n.outdated ? " · outdated" : ""}</span>
+    <span class="ntags">{n.tags.map((x) => TAG_LABEL[x]).join(", ")}{n.outdated ? " · outdated" : n.dormant ? " · dormant" : ""}</span>
   </li>
 {/snippet}
 
@@ -188,13 +188,12 @@
 
   {#each mine as t (t.id)}
     {@const all = everyNote(t)}
-    {@const live = all.filter((n) => !n.outdated).length}
     <div class="exp" class:outdated={t.outdated}>
       <div class="exp-head">
         <button type="button" class="caret" aria-expanded={opened.has(t.id)} onclick={() => toggle(t.id)}>
           <span aria-hidden="true">{opened.has(t.id) ? "▾" : "▸"}</span> {pathOf(t)}
         </button>
-        <span class="meta">{live} {live === 1 ? "note" : "notes"}{all.length > live ? ` · ${all.length - live} outdated` : ""}</span>
+        <span class="meta">{noteCount(all)}</span>
         <a class="mini-link" href={`#/experiments?t=${t.id}`} title="Open it in Experiments">Experiments ›</a>
         <button type="button" class="x" aria-label={`Unlink ${t.title}`} title="Unlink it from this item (it stays in Experiments)"
                 disabled={busy} onclick={() => unlink(t)}>✕</button>
@@ -261,4 +260,5 @@
   li .body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
   li .ntags { grid-column: 2; font-size: 0.7rem; color: var(--ink-soft); }
   li.outdated .body { text-decoration: line-through; color: var(--ink-soft); }
+  li.dormant .body { color: var(--ink-soft); }
 </style>

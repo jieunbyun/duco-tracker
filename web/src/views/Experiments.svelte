@@ -13,15 +13,16 @@
 <script lang="ts">
   // Experiments: what were Tips, Failures, Practice and Diary, in one place, laid out
   // like the Logbook. Umbrella topics with subtopics, notes under either, each note
-  // tagged and in your own order (drag ⠿), marked ⊘ outdated (notes, topics and subtopics alike).
+  // tagged and in your own order (drag ⠿), marked ⊘ outdated (notes, topics and subtopics alike);
+  // a note can be ☾ dormant too, between active and outdated (0082).
   // One topic is the theme of your ambitions (0081): its subtopics are the ambitions on Pathways; it
   // is always there (its title yours to change) and cannot be deleted.
   import { tick } from "svelte";
   import {
     TAGS, TAG_LABEL, loadExperiments, addTopic, saveTopic, deleteTopic, addNote, saveNote, deleteNote, placesOf, matches,
-    experimentsMarkdown,
+    experimentsMarkdown, LEVELS, LEVEL_LABEL, levelOf, levelFields, noteCount,
   } from "../lib/experiments";
-  import type { Tag, Topic, Note } from "../lib/experiments";
+  import type { Tag, Topic, Note, Level } from "../lib/experiments";
   import { undoable, undo } from "../lib/undo.svelte";
   import { fmtDay, parse } from "../lib/dates";
   import { arrivedAt } from "../lib/dayBack.svelte";
@@ -80,7 +81,8 @@
   let draft = $state(""); // the title or the note's text
   let draftTags = $state<Tag[]>([]);
   let draftTopic = $state(""); // where an edited note goes
-  let draftOutdated = $state(false); // ⊘ in an edit form (the way on a phone, with no hover)
+  let draftOutdated = $state(false); // ⊘ in a topic's edit form (the way on a phone, with no hover)
+  let draftLevel = $state<Level>("active"); // a note's: active, ☾ dormant or ⊘ outdated
   let saving = $state(false);
 
   async function load() {
@@ -188,11 +190,7 @@
   function openUp(id: string) {
     if (!opened.has(id)) opened = new Set([...opened, id]);
   }
-  const countOf = (t: Topic) => {
-    const every = [...allNotesOf(t), ...subsOf(t).flatMap(allNotesOf)];
-    const old = every.filter((n) => n.outdated).length;
-    return `${every.length} ${every.length === 1 ? "note" : "notes"}${old ? ` · ${old} outdated` : ""}`;
-  };
+  const countOf = (t: Topic) => noteCount([...allNotesOf(t), ...subsOf(t).flatMap(allNotesOf)]);
   const shownCount = $derived(filtering ? topics.reduce((a, t) => a + notesOf(t).length, 0) : notes.length);
 
   // by date: every note that shows, newest first, a group per month
@@ -254,7 +252,7 @@
     draft = n.body;
     draftTags = [...n.tags];
     draftTopic = n.topic_id;
-    draftOutdated = n.outdated;
+    draftLevel = levelOf(n);
     focusDraft();
   }
   function cancel() {
@@ -299,9 +297,9 @@
       const moved = draftTopic !== n.topic_id;
       const to = topics.find((x) => x.id === draftTopic);
       const label = moved ? `Moved a note to “${to?.title ?? ""}”`
-        : n.outdated !== draftOutdated ? `Marked a note ${draftOutdated ? "outdated" : "current"}` : "Changed a note";
+        : levelOf(n) !== draftLevel ? `Marked a note ${draftLevel}` : "Changed a note";
       await change(label, () =>
-        saveNote(n.id, { body: text, tags: draftTags, outdated: draftOutdated,
+        saveNote(n.id, { body: text, tags: draftTags, ...levelFields(draftLevel),
                          ...(moved && to ? { topic_id: to.id, sort_order: firstOrder(allNotesOf(to)) } : {}) }));
     }
   }
@@ -324,9 +322,11 @@
     editing = null;
     await change("Deleted a note", () => deleteNote(n.id));
   }
-  async function setOutdated(n: Note, on: boolean) {
-    notes = notes.map((x) => (x.id === n.id ? { ...x, outdated: on } : x));
-    await change(on ? "Marked a note outdated" : "Marked a note current", () => saveNote(n.id, { outdated: on }));
+  /** A note to active, ☾ dormant or ⊘ outdated: clicking the mark it already has makes it active again. */
+  async function setLevel(n: Note, to: Level) {
+    const fields = levelFields(to);
+    notes = notes.map((x) => (x.id === n.id ? { ...x, ...fields } : x));
+    await change(`Marked a note ${to}`, () => saveNote(n.id, fields));
   }
   async function setTopicOutdated(t: Topic, on: boolean) {
     topics = topics.map((x) => (x.id === t.id ? { ...x, outdated: on } : x));
@@ -378,6 +378,25 @@
           onclick={() => (draftOutdated = !draftOutdated)}>⊘ Outdated</button>
 {/snippet}
 
+{#snippet levelPicker()}
+  <div class="tags levels" role="group" aria-label="Active, dormant or outdated">
+    {#each LEVELS as l (l)}
+      <button type="button" class={`tag lvl-${l}`} class:on={draftLevel === l} aria-pressed={draftLevel === l}
+              title={l === "dormant" ? "Resting: not in play now, but it may come back" : l === "outdated" ? "It no longer holds" : "In play"}
+              onclick={() => (draftLevel = l)}>{LEVEL_LABEL[l]}</button>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet dormMark(n: Note)}
+  <!-- ☾ before ⊘, the same way: always there once dormant; else on hover -->
+  {@const on = levelOf(n) === "dormant"}
+  <button type="button" class="out dorm" class:on disabled={saving || !!editing} aria-pressed={on}
+          title={on ? "Dormant — click to make this note active again" : "Mark this note dormant: resting, not in play now, but it may come back"}
+          aria-label={on ? "Dormant: make this note active" : "Mark this note dormant"}
+          onclick={() => setLevel(n, on ? "active" : "dormant")}>☾</button>
+{/snippet}
+
 {#snippet outMark(on: boolean, what: string, flip: () => void)}
   <!-- ⊘ at the far right: always there once outdated; else on hover (and not on a phone, which
        uses ⊘ Outdated in the edit form instead) -->
@@ -403,7 +422,7 @@
     <div class="form-row">
       {@render tagPicker()}
       {#if n}
-        {@render outToggle()}
+        {@render levelPicker()}
         <label class="move">In
           <select bind:value={draftTopic}>
             {#each umbrellas as u (u.id)}
@@ -425,7 +444,7 @@
   {#if editing?.kind === "edit" && editing.id === n.id}
     {@render noteForm(n)}
   {:else}
-    <div class="note" class:outdated={n.outdated}>
+    <div class="note" class:outdated={n.outdated} class:dormant={levelOf(n) === "dormant"}>
       <!-- the text runs inline; its tags and date float right after it, into the room left on its
            last line, or onto a line of their own when there is none -->
       <div class="note-main">
@@ -442,10 +461,11 @@
           {#if view === "date"}<span class="where">{pathOf(n.topic_id)}</span>{/if}
           {#each n.tags as t (t)}<span class="chip tag-chip">{TAG_LABEL[t]}</span>{/each}
           <span class="date">{fmtDay(n.noted_on)}</span>
-          {#if n.outdated}<span class="date">· outdated</span>{/if}
+          {#if levelOf(n) !== "active"}<span class="date">· {levelOf(n)}</span>{/if}
         </span>
       </div>
-      {@render outMark(n.outdated, "this note", () => setOutdated(n, !n.outdated))}
+      {@render dormMark(n)}
+      {@render outMark(n.outdated, "this note", () => setLevel(n, n.outdated ? "active" : "outdated"))}
     </div>
   {/if}
 {/snippet}
@@ -540,7 +560,7 @@
   <p class="muted intro">
     Topics, their subtopics, and notes under each — tagged Tip, Hypothesis, Practice, Self, Innovation, Modelling or Teaching (a topic's
     tags count for everything under it). Drag ⠿ to put them in
-    order; mark one ⊘ outdated when it no longer holds. The subtopics of your ambitions theme are your ambitions on Pathways.
+    order; mark a note ☾ dormant when it rests for now (it may come back), or ⊘ outdated when it no longer holds. The subtopics of your ambitions theme are your ambitions on Pathways.
     Only you see them.
   </p>
   {#if error}<p class="error">{error}</p>{/if}
@@ -667,7 +687,9 @@
   .out:hover:not(:disabled) { opacity: 1; }
   .out.on { opacity: 1; color: var(--danger); }
   .out:disabled { cursor: default; }
-  /* no hover on a phone: only the outdated ones show it; ⊘ Outdated in the edit form does the rest */
+  /* ☾ dormant: the same, in the accent when on */
+  .out.dorm.on { color: var(--accent); }
+  /* no hover on a phone: only the outdated (and dormant) ones show it; the edit form does the rest */
   @media (hover: none) { .out:not(.on) { display: none; } }
   .out-toggle.on { background: var(--danger); border-color: var(--danger); color: var(--paper); }
   /* an outdated topic: its title in grey, and what is under it faded */
@@ -681,6 +703,10 @@
   /* outdated: still there to read, in grey */
   .note.outdated .note-body { color: var(--ink-soft); opacity: 0.75; }
   .note.outdated .tag-chip { opacity: 0.7; }
+  /* dormant: resting, a little quieter than active, not as faint as outdated */
+  .note.dormant .note-body { color: var(--ink-soft); }
+  .levels { gap: 0.2rem; }
+  .levels .lvl-outdated.on { background: var(--danger); border-color: var(--danger); color: var(--paper); }
   /* a note's tags and date at the right: in the room left on the text's last line, else below */
   .meta {
     float: right; max-width: 100%; margin: 0.15rem 0 0 0.8rem;

@@ -204,8 +204,9 @@
   const amb0 = $derived(themed ? ambitionsOf(expTopics) : { theme: null, ambitions: [] as Topic[] });
   const theme = $derived(amb0.theme);
   const ambTopics = $derived(amb0.ambitions); // in your order
-  /** An ambition's first note that still holds: what it says about itself. */
-  const firstNote = (id: string) => expNotes.find((n) => n.topic_id === id && !n.outdated)?.body ?? null;
+  /** An ambition's first active note (else its first dormant one): what it says about itself. */
+  const firstNote = (id: string) => (expNotes.find((n) => n.topic_id === id && !n.outdated && !n.dormant)
+    ?? expNotes.find((n) => n.topic_id === id && !n.outdated))?.body ?? null;
   const allAmbs = $derived<Amb[]>(themed // in your order
     ? ambTopics.map((t) => ({ id: t.id, title: t.title, detail: firstNote(t.id), active: !t.outdated }))
     : ambitionsIn(nodes).map(eff).map((a) => ({ id: a.id, title: a.title, detail: a.detail, active: a.status === "active" })));

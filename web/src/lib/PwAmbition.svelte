@@ -3,7 +3,7 @@
   // Its title, whether it still stands (⊘ outdated, when it is done or let go), and its notes,
   // added here or in Experiments (›). A new one: just its title, put last among them.
   import { untrack } from "svelte";
-  import { addTopic, saveTopic, deleteTopic, addNote, saveNote, TAG_LABEL } from "./experiments";
+  import { addTopic, saveTopic, deleteTopic, addNote, saveNote, TAG_LABEL, levelOf, levelFields, noteCount } from "./experiments";
   import type { Topic, Note, Tag } from "./experiments";
   import { undoable } from "./undo.svelte";
   import { fmtDay } from "./dates";
@@ -27,7 +27,6 @@
   let busy = $state(false);
   let error = $state("");
   const mine = $derived(topic ? notes.filter((n) => n.topic_id === topic.id) : []);
-  const live = $derived(mine.filter((n) => !n.outdated).length);
   // a note here takes the ambition's tags, else the theme's (Innovation, to begin with)
   const noteTags = $derived<Tag[]>(topic?.tags.length ? topic.tags : theme.tags.length ? theme.tags : ["innovation"]);
   let noteText = $state("");
@@ -70,8 +69,10 @@
       noteText = "";
     }
   }
-  function flip(n: Note) {
-    change(n.outdated ? "Marked a note current" : "Marked a note outdated", () => saveNote(n.id, { outdated: !n.outdated }));
+  /** ☾ or ⊘ on a note: clicking the one it has makes it active again. */
+  function flip(n: Note, to: "dormant" | "outdated") {
+    const l = levelOf(n) === to ? "active" : to;
+    change(`Marked a note ${l}`, () => saveNote(n.id, levelFields(l)));
   }
 
   async function remove() {
@@ -110,7 +111,7 @@
     <div class="notes">
       <div class="notes-head">
         <h3>Notes</h3>
-        <span class="muted small">{live} {live === 1 ? "note" : "notes"}{mine.length > live ? ` · ${mine.length - live} outdated` : ""} · {serving} {serving === 1 ? "activity serves" : "activities serve"} it</span>
+        <span class="muted small">{noteCount(mine)} · {serving} {serving === 1 ? "activity serves" : "activities serve"} it</span>
         <span class="spacer"></span>
         <a class="mini-link" href={`#/experiments?t=${topic.id}`} title="Open it in Experiments, to reorder, retag or move its notes">Experiments ›</a>
       </div>
@@ -122,13 +123,18 @@
       {#if mine.length}
         <ul>
           {#each mine as n (n.id)}
-            <li class:outdated={n.outdated}>
+            <li class:outdated={n.outdated} class:dormant={levelOf(n) === "dormant"}>
               <span class="when">{fmtDay(n.noted_on)}</span>
               <span class="body"><Linked text={n.body} /></span>
               {#if !readonly}
+                <span class="marks">
+                <button type="button" class="out dorm" class:on={levelOf(n) === "dormant"} disabled={busy} aria-pressed={levelOf(n) === "dormant"}
+                        title={levelOf(n) === "dormant" ? "Dormant — click to make it active again" : "Mark it dormant: resting, not in play now, but it may come back"}
+                        aria-label={levelOf(n) === "dormant" ? "Dormant: make it active" : "Mark it dormant"} onclick={() => flip(n, "dormant")}>☾</button>
                 <button type="button" class="out" class:on={n.outdated} disabled={busy} aria-pressed={n.outdated}
-                        title={n.outdated ? "Outdated — click to mark it current again" : "Mark it outdated"}
-                        aria-label={n.outdated ? "Outdated: mark it current" : "Mark it outdated"} onclick={() => flip(n)}>⊘</button>
+                        title={n.outdated ? "Outdated — click to make it active again" : "Mark it outdated"}
+                        aria-label={n.outdated ? "Outdated: make it active" : "Mark it outdated"} onclick={() => flip(n, "outdated")}>⊘</button>
+                </span>
               {/if}
             </li>
           {/each}
@@ -161,7 +167,10 @@
   li .when { font-size: 0.72rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; padding-top: 0.12rem; white-space: nowrap; }
   li .body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
   li.outdated .body { color: var(--ink-soft); opacity: 0.75; }
+  li.dormant .body { color: var(--ink-soft); }
+  .marks { display: flex; }
   .out { padding: 0 0.3rem; border: none; background: none; color: var(--ink-soft); opacity: 0.4; font-size: 0.95rem; line-height: 1.3; }
   li:hover .out, .out:focus-visible { opacity: 0.8; }
   .out.on { opacity: 1; color: var(--danger); }
+  .out.dorm.on { color: var(--accent); }
 </style>
