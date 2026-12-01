@@ -6,10 +6,14 @@
 // kept as a task instead: on its day, without clock times). Later syncs:
 //   - new in Outlook            → added, unreviewed
 //   - moved/renamed in Outlook   → follows, unless that sitting is logged
-//   - gone/cancelled in Outlook  → removed if unreviewed; if kept, cancelled
-//                                  (struck through) unless already logged, and
-//                                  restored if it comes back — but a sitting
-//                                  you cancelled yourself stays cancelled
+//   - gone/cancelled in Outlook  → removed if unreviewed; if kept (and not
+//                                  logged), marked for you to answer (0084: a
+//                                  red rim in Week — remove it, keep it struck
+//                                  through, or keep it as planned); unmarked if
+//                                  it comes back. Before 0084 is run: cancelled
+//                                  (struck through) and restored if it comes
+//                                  back — but a sitting you cancelled yourself
+//                                  stays cancelled
 //   - marked irrelevant here     → removed and never brought back
 import { supabase } from "./supabase";
 import { check, TODO_COLS, SLOT_COLS, asTodo, asSlot, saveTodo, saveSlot, deleteTodo } from "./data";
@@ -37,7 +41,7 @@ export const STALE_HOURS = 3;
 
 export type Feed = { ics_url: string | null; last_synced_at: string | null; last_status: string | null; sync_weeks: number };
 export type Ignore = { id: string; uid: string; occurrence: string | null; title: string | null };
-export type SyncResult = { added: number; updated: number; removed: number; skipped: number; cleared: number };
+export type SyncResult = { added: number; updated: number; removed: number; skipped: number; cleared: number; asked: number };
 
 export async function loadFeed(): Promise<Feed | null> {
   const full = await supabase.from("calendar_feed").select("ics_url,last_synced_at,last_status,sync_weeks").maybeSingle();
@@ -78,6 +82,39 @@ export async function loadUnreviewed(): Promise<{ todos: Todo[]; slots: Slot[] }
     ? ((await check<Slot[]>(supabase.from("todo_slot").select(SLOT_COLS).in("todo_id", todos.map((t) => t.id)))) ?? []).map(asSlot)
     : [];
   return { todos, slots };
+}
+
+/** Kept Outlook to-dos cancelled there, waiting for your answer (0084), soonest first. Throws before 0084 is run. */
+export async function loadGone(): Promise<{ todos: Todo[]; slots: Slot[] }> {
+  const todos = ((await check<Todo[]>(
+    supabase.from("todo").select(TODO_COLS).eq("source", "outlook").eq("source_gone", "ask")
+      .order("due_on").order("source_start"),
+  )) ?? []).map(asTodo);
+  const slots = todos.length
+    ? ((await check<Slot[]>(supabase.from("todo_slot").select(SLOT_COLS).in("todo_id", todos.map((t) => t.id)))) ?? []).map(asSlot)
+    : [];
+  return { todos, slots };
+}
+
+export type GoneAnswer = "remove" | "strike" | "keep";
+/**
+ * Your answer for a kept event cancelled in Outlook: remove it (logged time
+ * stays), keep it struck through (a meeting's open sittings cancelled, a to-do
+ * cancelled as a whole, so it does not fall back onto the to-do list), or keep
+ * it as planned. Either keep: the sync asks no more.
+ */
+export async function answerGone(t: Todo, slots: Slot[], answer: GoneAnswer): Promise<void> {
+  if (answer === "remove") return deleteTodo(t.id);
+  if (answer === "strike") {
+    if (t.kind === "meeting") {
+      for (const s of slots.filter((x) => x.todo_id === t.id && !x.entry_id && !x.is_cancelled)) {
+        await saveSlot(s.id, { is_cancelled: true, cancelled_by_sync: false }); // yours: stays so
+      }
+    }
+    await saveTodo(t.id, { source_gone: "kept", ...(t.kind === "meeting" ? {} : { is_cancelled: true }) });
+    return;
+  }
+  await saveTodo(t.id, { source_gone: "kept" });
 }
 
 /** Every to-do from one Outlook series (by UID), with its sittings. */
@@ -150,8 +187,17 @@ export async function syncOutlook(): Promise<SyncResult> {
     : [];
   const slotOf = (t: Todo) => slots.find((s) => s.todo_id === t.id) ?? null;
   const byKey = new Map(existing.map((t) => [t.source_key, t]));
+  // which are marked gone from Outlook (0084); null before it is run: gone ones are struck through, as before
+  const goneRes = existing.length
+    ? await supabase.from("todo").select("id,source_gone").in("id", existing.map((t) => t.id)).not("source_gone", "is", null)
+    : null;
+  const gone: Map<string, string> | null = !goneRes
+    ? new Map()
+    : goneRes.error
+      ? null
+      : new Map((goneRes.data as { id: string; source_gone: string }[]).map((x) => [x.id, x.source_gone]));
 
-  const result: SyncResult = { added: 0, updated: 0, removed: 0, skipped: 0, cleared: 0 };
+  const result: SyncResult = { added: 0, updated: 0, removed: 0, skipped: 0, cleared: 0, asked: 0 };
   const seen = new Set<string>();
 
   for (const m of events) {
@@ -186,10 +232,13 @@ export async function syncOutlook(): Promise<SyncResult> {
     const statusChanged = t.source_tentative !== m.tentative;
     // kept as a to-do: it moves with the event, but keeps no clock times and your estimate
     const timed = !m.allDay && t.kind !== "task";
-    if (!moved && !renamed && !reappeared && !statusChanged && t.source_free === m.free) continue;
+    // marked gone (0084), and back in Outlook now: unmarked (one you struck through stays so)
+    const back = !!gone?.has(t.id);
+    if (!moved && !renamed && !reappeared && !statusChanged && !back && t.source_free === m.free) continue;
 
     await saveTodo(t.id, {
       ...outlookFields,
+      ...(back ? { source_gone: null } : {}),
       ...(renamed ? { title: m.title } : {}),
       ...(statusChanged && !s?.entry_id ? { is_tentative: m.tentative } : {}),
       ...(moved && !s?.entry_id ? { due_on: m.date, ...(timed ? { est_hours: len } : {}) } : {}),
@@ -213,6 +262,11 @@ export async function syncOutlook(): Promise<SyncResult> {
     if (!t.reviewed) {
       await deleteTodo(t.id);
       result.removed += 1;
+    } else if (gone) {
+      // kept: marked for you to answer (a red rim in Week), once; not if you had cancelled it already
+      if (gone.has(t.id) || t.is_cancelled || !s || s.is_cancelled) continue;
+      await saveTodo(t.id, { source_gone: "ask" });
+      result.asked += 1;
     } else if (s && !s.is_cancelled) {
       await saveSlot(s.id, { is_cancelled: true, cancelled_by_sync: true });
       result.removed += 1;
@@ -239,6 +293,7 @@ export async function syncOutlook(): Promise<SyncResult> {
     result.added && `${result.added} new`,
     result.updated && `${result.updated} changed`,
     result.removed && `${result.removed} removed`,
+    result.asked && `${result.asked} cancelled in Outlook (red rim)`,
     result.cleared && `${result.cleared} outside the range cleared`,
   ].filter(Boolean);
   await saveFeedStatus(parts.length ? parts.join(", ") : "No changes");

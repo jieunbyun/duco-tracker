@@ -315,6 +315,7 @@ export type Todo = {
   is_tentative: boolean; // on the calendar, not counted as planned until confirmed
   source_tentative: boolean;
   carry_skip?: boolean; // dropped from carrying forward (0056); only read there
+  source_gone?: "ask" | "kept" | null; // gone from Outlook: to answer, or answered (0084); read by the sync and loadGone only
 };
 export type TodoFields = Omit<Todo, "id">;
 

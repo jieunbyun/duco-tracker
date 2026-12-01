@@ -19,8 +19,8 @@
   import OutlookInbox from "../lib/OutlookInbox.svelte";
   import OutlookSettings from "../lib/OutlookSettings.svelte";
   import Sortable from "../lib/Sortable.svelte";
-  import { loadFeed, syncOutlook, isStale, loadUnreviewed, dismissOutlook } from "../lib/outlook";
-  import type { Feed } from "../lib/outlook";
+  import { loadFeed, syncOutlook, isStale, loadUnreviewed, dismissOutlook, loadGone, answerGone } from "../lib/outlook";
+  import type { Feed, GoneAnswer } from "../lib/outlook";
   import { undoable, nameLast, undoLast, quietly } from "../lib/undo.svelte";
   import {
     loadTidies, addTidy, saveTidy, deleteTidy, cleanLink, addFollowOn, loadLinked, moveWithFollowOns, unlinkFollowOns, noFollows,
@@ -99,6 +99,12 @@
 
   // ---- Outlook: synced when Week opens (if stale) and on demand -------------------------
   let inbox = $state<{ todos: Todo[]; slots: Slot[] }>({ todos: [], slots: [] });
+  // kept events cancelled in Outlook, waiting for your answer (none until 0084 is run): a red rim
+  let gone = $state<{ todos: Todo[]; slots: Slot[] }>({ todos: [], slots: [] });
+  // still open: one since logged or cancelled some other way asks no more
+  const goneOpen = $derived(gone.todos.filter((t) => !t.is_cancelled &&
+    gone.slots.some((x) => x.todo_id === t.id && !x.entry_id && !x.is_cancelled)));
+  const goneIds = $derived(new Set(goneOpen.map((t) => t.id)));
   let feed = $state<Feed | null>(null);
   let syncing = $state(false);
   let syncNote = $state("");
@@ -110,6 +116,7 @@
     try {
       const r = await quietly(syncOutlook); // not something to undo
       const parts = [r.added && `${r.added} new`, r.updated && `${r.updated} changed`, r.removed && `${r.removed} removed`,
+                     r.asked && `${r.asked} cancelled in Outlook — marked in red`,
                      r.cleared && `${r.cleared} outside the range cleared`].filter(Boolean);
       syncNote = parts.length ? parts.join(", ") : "up to date";
     } catch (e) {
@@ -144,11 +151,12 @@
     loading = true;
     try {
       const [tFrom, tTo] = monthView ? [gridFrom, gridTo] : [from, to];
-      const [plan, logged, p, review, thoughts, thoughtNotes, tidyUps, series] = await Promise.all([
+      const [plan, logged, p, review, thoughts, thoughtNotes, tidyUps, series, cancelledThere] = await Promise.all([
         loadWeekPlan(from, to), loadEntriesBetween(from, to), loadProjects(), loadUnreviewed(), loadIdeas(), loadIdeaNotes(),
         // small tasks must never keep the week from opening; the month view takes the month's
         loadTidies(tFrom, tTo).catch(() => null),
         loadRepeats().catch(() => null),
+        loadGone().catch(() => ({ todos: [] as Todo[], slots: [] as Slot[] })), // none before 0084 is run
       ]);
       if (id !== request) return;
       // the repeating ones due on these days and not made yet: made now, quietly (not an undo of yours)
@@ -167,6 +175,7 @@
       tidyLinked = linked.filter((t) => !t.skipped);
       projects = p;
       inbox = review;
+      gone = cancelledThere;
       ideas = thoughts;
       ideaNotes = thoughtNotes;
       todos = plan.todos;
@@ -621,6 +630,33 @@
   function ignoreEvent(t: Todo, s: Slot | null, all: boolean) {
     return change(all ? `Ignored ${q(t)} and its repeats` : `Ignored ${q(t)}`, () => dismissOutlook(t, s, all));
   }
+  /** Your answer for a kept event cancelled in Outlook (its red rim goes). */
+  function answerCancelled(t: Todo, answer: GoneAnswer) {
+    const label = answer === "remove" ? `Removed ${q(t)} (cancelled in Outlook)`
+      : answer === "strike" ? `Kept ${q(t)} struck through (cancelled in Outlook)`
+      : `Kept ${q(t)} as planned (cancelled in Outlook)`;
+    return change(label, () => answerGone(t, gone.slots, answer)); // gone.slots: every sitting of each
+  }
+  /** A cancelled event's day: its open sitting's, else its due date. */
+  const goneDay = (t: Todo) =>
+    gone.slots.find((x) => x.todo_id === t.id && !x.entry_id && !x.is_cancelled)?.planned_on ?? t.due_on ?? start;
+  /** To its card on the calendar, lit up (its week, if not this one). */
+  function showGone(t: Todo) {
+    const d = goneDay(t);
+    showTodo = t.id;
+    pickedDay = d;
+    if (phone && mobileView !== "calendar") showView("calendar");
+    const wasMonth = monthView;
+    if (wasMonth) setMonthView(false); // the week view loads again, and lights it
+    if (!days.includes(d)) offset = Math.round((daysIn({ from: weekStart(today()), to: weekStart(d) }) - 1) / 7);
+    else if (!wasMonth) load();
+  }
+  /** The three answers, for a card's menu and the list of cancelled events. */
+  const goneItems = (t: Todo): Item[] => [
+    { label: "Remove it (cancelled in Outlook)", run: () => answerCancelled(t, "remove"), danger: true },
+    { label: "Keep, struck through", run: () => answerCancelled(t, "strike") },
+    { label: "Keep as planned (still going)", run: () => answerCancelled(t, "keep") },
+  ];
   function cancelTodo(t: Todo) {
     return change(`Cancelled ${q(t)}`,
       () => saveTodo(t.id, { is_cancelled: true }));
@@ -965,6 +1001,8 @@
       ? { label: "✓ Confirm (no longer tentative)", run: () => setTentative(t, false) }
       : { label: "Mark tentative", run: () => setTentative(t, true) };
     const edit: Item = { label: meeting ? "Edit meeting" : "Edit to-do", run: () => (panel = { kind: "todo", todo: t }) };
+    // cancelled in Outlook: answer first (the rest of the menu comes back once answered)
+    if (goneIds.has(t.id) && !s.is_cancelled && !s.entry_id) return [...goneItems(t), ...logbookItem(s, t), edit];
     const remove: Item = meeting
       ? { label: "Delete meeting", run: () => unplan(s), danger: true }
       : { label: "Take off the calendar", run: () => unplan(s), danger: true };
@@ -1894,6 +1932,32 @@
     </details>
   {/if}
 
+  {#if goneOpen.length}
+    <section class="gone-list" aria-label="Cancelled in Outlook">
+      <h2>Cancelled in Outlook ({goneOpen.length})</h2>
+      <p class="muted">Kept here, but gone from your Outlook calendar. Remove each, or keep it.</p>
+      <ul>
+        {#each goneOpen as t (t.id)}
+          {@const d = goneDay(t)}
+          {@const s = gone.slots.find((x) => x.todo_id === t.id && x.planned_on === d)}
+          <li>
+            <button class="link-btn" title="Show it on the calendar" onclick={() => showGone(t)}>
+              <span class="when">{parse(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}{s?.start_time && t.kind === "meeting" ? ` · ${hhmm(s.start_time)}–${hhmm(s.end_time)}` : ""}</span>
+              <span class="what">{t.title}</span>
+            </button>
+            <span class="answers">
+              {#each goneItems(t) as it (it.label)}
+                <button class="mini" class:danger={it.danger} onclick={() => it.run?.()}>
+                  {it.label.replace(" (cancelled in Outlook)", "")}
+                </button>
+              {/each}
+            </span>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
   <!-- ================= days ================= -->
   {#if !phone || mobileView === "calendar"}
   {#if !tidyMissing}
@@ -1938,15 +2002,16 @@
 
         {#each meetings as s (s.id)}
           {@const t = todoById.get(s.todo_id)!}
+          {@const cancelledThere = goneIds.has(t.id) && !s.is_cancelled && !s.entry_id}
           <div class="card meeting" class:logged={!!s.entry_id} class:cancelled={s.is_cancelled} class:review={pending(t)}
-               class:tentative={tentative(t)} class:lit={lit === t.id} data-todo={t.id}
+               class:tentative={tentative(t)} class:gone={cancelledThere} class:lit={lit === t.id} data-todo={t.id}
                role="group" oncontextmenu={(ev) => openMenu(ev, s, d)}>
             <button class="card-body" aria-haspopup="menu" title="Actions (click or right-click)"
                     onclick={(ev) => openMenu(ev, s, d)}>
               <span class="time">{hhmm(s.start_time)}–{hhmm(s.end_time)}</span>
               <span class="title">{t.is_core ? "🎯 " : ""}{t.title}{#if agendaOf.has(t.id)}<span class="has-agenda" title="Has an agenda in Meetings"> 📋</span>{/if}</span>
               {#if label(t)}<span class="sub">{label(t)}</span>{/if}
-              {#if s.is_cancelled}<span class="off">cancelled</span>{:else if s.entry_id}<span class="ok">✓ logged</span>{:else if pending(t)}<span class="off">from Outlook — to review{t.source_tentative ? " · tentative" : ""}</span>{:else if tentative(t)}<span class="off">tentative</span>{/if}
+              {#if s.is_cancelled}<span class="off">cancelled</span>{:else if s.entry_id}<span class="ok">✓ logged</span>{:else if cancelledThere}<span class="gone-note">cancelled in Outlook — remove?</span>{:else if pending(t)}<span class="off">from Outlook — to review{t.source_tentative ? " · tentative" : ""}</span>{:else if tentative(t)}<span class="off">tentative</span>{/if}
             </button>
           </div>
         {/each}
@@ -1957,8 +2022,10 @@
           {@const h = cardHours(s, t)}
           {@const left = t.is_done || s.is_cancelled || pending(t) ? null : leftFor(t)}
           {@const leftShown = left !== null && fmtHours(left) !== fmtHours(h ?? 0) ? leftText(left) : ""}
+          {@const cancelledThere = goneIds.has(t.id) && !s.is_cancelled && !s.entry_id}
           <div class="card duty" class:logged={!!s.entry_id} class:done={t.is_done}
-               class:cancelled={s.is_cancelled} class:review={pending(t)} class:tentative={tentative(t)}
+               class:cancelled={s.is_cancelled} class:review={pending(t)} class:tentative={tentative(t)} class:gone={cancelledThere}
+               class:lit={lit === t.id} data-todo={t.id}
                class:stale={!s.entry_id && !s.is_cancelled && !t.is_done && d < today()}
                class:sortable={duties.length > 1} class:dragging={dayDrag?.id === s.id}
                data-id={s.id} data-day={d}
@@ -1972,7 +2039,7 @@
                     onclick={(ev) => openMenu(ev, s, d)}>
               <span class="title">{t.must_this_week ? "● " : ""}{t.is_core ? "🎯 " : ""}{t.title}</span>
               {#if label(t) || h || leftShown}<span class="sub">{[label(t), h ? fmtHours(h) : "", leftShown].filter(Boolean).join(" · ")}</span>{/if}
-              {#if s.is_cancelled}<span class="off">cancelled</span>{:else if s.entry_id}<span class="ok">✓ {e ? fmtHours(e.minutes / 60) : "logged"}</span>{:else if pending(t)}<span class="off">from Outlook — to review</span>{:else if tentative(t)}<span class="off">tentative</span>{:else if t.is_done}<span class="ok">done</span>{:else if d < today() && h === 0 && t.est_hours !== null}<span class="off">not logged — hours moved on</span>{/if}
+              {#if s.is_cancelled}<span class="off">cancelled</span>{:else if s.entry_id}<span class="ok">✓ {e ? fmtHours(e.minutes / 60) : "logged"}</span>{:else if cancelledThere}<span class="gone-note">cancelled in Outlook — remove?</span>{:else if pending(t)}<span class="off">from Outlook — to review</span>{:else if tentative(t)}<span class="off">tentative</span>{:else if t.is_done}<span class="ok">done</span>{:else if d < today() && h === 0 && t.est_hours !== null}<span class="off">not logged — hours moved on</span>{/if}
             </button>
           </div>
         {/each}
@@ -2898,6 +2965,24 @@
   .card.stale { border-left-color: var(--danger); }
   .card.cancelled { opacity: 0.55; border-left-color: var(--rule); }
   .card.cancelled .title, .card.cancelled .time { text-decoration: line-through; }
+  /* cancelled in Outlook, waiting for your answer: a red rim all round */
+  .card.meeting.gone, .card.duty.gone { border: 2px solid var(--danger); border-left-width: 4px; opacity: 1; }
+  .gone-note { font-size: 0.72rem; color: var(--danger); font-weight: 600; margin-right: auto; }
+  .gone-list {
+    border: 2px solid var(--danger); border-radius: var(--radius); padding: 0.6rem 0.8rem; margin-bottom: 1.2rem;
+    font-family: var(--font-ui);
+  }
+  .gone-list h2 { font-size: 1.05rem; margin: 0 0 0.2rem; color: var(--danger); }
+  .gone-list p { margin: 0 0 0.5rem; font-size: 0.82rem; }
+  .gone-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+  .gone-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; }
+  .gone-list .link-btn {
+    background: none; border: none; padding: 0; cursor: pointer; text-align: left; color: inherit; font: inherit;
+    display: inline-flex; gap: 0.5rem; flex-wrap: wrap; min-width: 0;
+  }
+  .gone-list .link-btn:hover .what { text-decoration: underline; }
+  .gone-list .when { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 0.85rem; }
+  .gone-list .answers { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; margin-left: auto; }
   .off { font-size: 0.72rem; color: var(--ink-soft); margin-right: auto; font-style: italic; }
   .card .time, .entry .time { font-variant-numeric: tabular-nums; font-weight: 600; }
   .card .title { font-weight: 500; overflow-wrap: anywhere; }
