@@ -145,8 +145,8 @@
       it is kept as a to-do instead of a meeting — for what you note in Outlook as something to do — on its day,
       those hours as its estimate, no clock time, ticked off when done (all-day events come in as to-dos already); a meeting already kept can be turned into one in its editor (<em>Duty / to-do</em>). Events moved in Outlook move here too unless already
       logged; events removed or cancelled there disappear if unreviewed. A kept one (not yet logged) gets a
-      <span style="color: var(--danger)">red rim</span> and is listed under <em>Cancelled in Outlook</em>: from that list or
-      its card's menu, <em>Remove it</em>, <em>Keep, struck through</em>, or <em>Keep as planned</em> (if you are still
+      <span style="color: var(--danger)">red rim</span> on the calendar: from its card's menu,
+      <em>Remove it</em>, <em>Keep, struck through</em>, or <em>Keep as planned</em> (if you are still
       going); if it comes back in Outlook, the rim goes. Ignored events can be
       brought back in the Outlook settings. The calendar link stays in your database.
     </dd>

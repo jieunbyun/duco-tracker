@@ -637,21 +637,7 @@
       : `Kept ${q(t)} as planned (cancelled in Outlook)`;
     return change(label, () => answerGone(t, gone.slots, answer)); // gone.slots: every sitting of each
   }
-  /** A cancelled event's day: its open sitting's, else its due date. */
-  const goneDay = (t: Todo) =>
-    gone.slots.find((x) => x.todo_id === t.id && !x.entry_id && !x.is_cancelled)?.planned_on ?? t.due_on ?? start;
-  /** To its card on the calendar, lit up (its week, if not this one). */
-  function showGone(t: Todo) {
-    const d = goneDay(t);
-    showTodo = t.id;
-    pickedDay = d;
-    if (phone && mobileView !== "calendar") showView("calendar");
-    const wasMonth = monthView;
-    if (wasMonth) setMonthView(false); // the week view loads again, and lights it
-    if (!days.includes(d)) offset = Math.round((daysIn({ from: weekStart(today()), to: weekStart(d) }) - 1) / 7);
-    else if (!wasMonth) load();
-  }
-  /** The three answers, for a card's menu and the list of cancelled events. */
+  /** The three answers, in a red-rimmed card's menu. */
   const goneItems = (t: Todo): Item[] => [
     { label: "Remove it (cancelled in Outlook)", run: () => answerCancelled(t, "remove"), danger: true },
     { label: "Keep, struck through", run: () => answerCancelled(t, "strike") },
@@ -1932,31 +1918,6 @@
     </details>
   {/if}
 
-  {#if goneOpen.length}
-    <section class="gone-list" aria-label="Cancelled in Outlook">
-      <h2>Cancelled in Outlook ({goneOpen.length})</h2>
-      <p class="muted">Kept here, but gone from your Outlook calendar. Remove each, or keep it.</p>
-      <ul>
-        {#each goneOpen as t (t.id)}
-          {@const d = goneDay(t)}
-          {@const s = gone.slots.find((x) => x.todo_id === t.id && x.planned_on === d)}
-          <li>
-            <button class="link-btn" title="Show it on the calendar" onclick={() => showGone(t)}>
-              <span class="when">{parse(d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}{s?.start_time && t.kind === "meeting" ? ` · ${hhmm(s.start_time)}–${hhmm(s.end_time)}` : ""}</span>
-              <span class="what">{t.title}</span>
-            </button>
-            <span class="answers">
-              {#each goneItems(t) as it (it.label)}
-                <button class="mini" class:danger={it.danger} onclick={() => it.run?.()}>
-                  {it.label.replace(" (cancelled in Outlook)", "")}
-                </button>
-              {/each}
-            </span>
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
 
   <!-- ================= days ================= -->
   {#if !phone || mobileView === "calendar"}
@@ -2968,21 +2929,6 @@
   /* cancelled in Outlook, waiting for your answer: a red rim all round */
   .card.meeting.gone, .card.duty.gone { border: 2px solid var(--danger); border-left-width: 4px; opacity: 1; }
   .gone-note { font-size: 0.72rem; color: var(--danger); font-weight: 600; margin-right: auto; }
-  .gone-list {
-    border: 2px solid var(--danger); border-radius: var(--radius); padding: 0.6rem 0.8rem; margin-bottom: 1.2rem;
-    font-family: var(--font-ui);
-  }
-  .gone-list h2 { font-size: 1.05rem; margin: 0 0 0.2rem; color: var(--danger); }
-  .gone-list p { margin: 0 0 0.5rem; font-size: 0.82rem; }
-  .gone-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
-  .gone-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; }
-  .gone-list .link-btn {
-    background: none; border: none; padding: 0; cursor: pointer; text-align: left; color: inherit; font: inherit;
-    display: inline-flex; gap: 0.5rem; flex-wrap: wrap; min-width: 0;
-  }
-  .gone-list .link-btn:hover .what { text-decoration: underline; }
-  .gone-list .when { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 0.85rem; }
-  .gone-list .answers { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; margin-left: auto; }
   .off { font-size: 0.72rem; color: var(--ink-soft); margin-right: auto; font-style: italic; }
   .card .time, .entry .time { font-variant-numeric: tabular-nums; font-weight: 600; }
   .card .title { font-weight: 500; overflow-wrap: anywhere; }
