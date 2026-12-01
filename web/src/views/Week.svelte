@@ -871,7 +871,7 @@
     return [
       { label: "‹ Move to the day before", run: () => moveTidy(t, addDays(t.day, -1)) },
       { label: "Move to the day after ›", run: () => moveTidy(t, addDays(t.day, 1)) },
-      { label: "Move to a date…", run: () => { moveDate = t.day; panel = { kind: "tidyMove", tidy: t }; } },
+      { label: "Move to a date…", run: () => { moveDate = today(); panel = { kind: "tidyMove", tidy: t }; } }, // today, to start from
       { label: "+ Follow-on…", run: () => { followTitle = ""; followDate = t.day; panel = { kind: "followOn", tidy: t }; } },
       ...(followsOf(t) ? [{ label: `← Go to “${followsOf(t)!.title}”`, run: () => goToTidy(followsOf(t)!) }] : []),
       ...followOnsOf(t).map((x) => ({ label: `→ Go to “${x.title}”`, run: () => goToTidy(x) })),
