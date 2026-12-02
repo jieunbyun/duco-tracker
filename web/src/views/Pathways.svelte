@@ -8,7 +8,7 @@
   import { loadExperiments, ambitionsOf, placesOf, saveTopic } from "../lib/experiments";
   import type { Topic, Note as ExpNote } from "../lib/experiments";
   import type { GroupMilestone } from "../lib/group";
-  import { LIVE_STATUSES, milestoneDates } from "../lib/plan";
+  import { LIVE_STATUSES, milestoneDates, spanOf } from "../lib/plan";
   import {
     LANES, NODE_KINDS, staged, loadPathways, loadMemberMap, loadContributors, saveYears, saveNode, saveLink,
     monthStart, monthEnd, fmtMonth, addMonths, fraction, monthAt, monthsBetween, shiftMonths,
@@ -181,12 +181,14 @@
         status: m.status !== "active" || p.status === "done" || p.status === "dropped" ? "done" : n.status,
       };
     }
+    // without dates of its own, the project spans its milestones' earliest and latest dates
+    const sp = spanOf(p);
     return {
       ...n,
       title: p.name,
       folder_url: n.folder_url ?? p.folder_url,
-      start_on: p.start_on ?? n.start_on,
-      end_on: p.end_on ?? n.end_on,
+      start_on: sp.start ?? n.start_on,
+      end_on: sp.end ?? n.end_on,
       status: p.status === "done" || p.status === "dropped" ? "done" : n.status,
     };
   }
@@ -840,7 +842,7 @@
   function fieldsFor(p: Project, m: Milestone | null, where?: { lane: Lane }, also: PwNode[] = []): Partial<PwNodeFields> {
     const lane = !where || where.lane === "goals" ? laneFor(p).lane : where.lane;
     const kind = lane === "grants" ? "grant" : "project";
-    const d = m ? milestoneDates(p, m) : { start: p.start_on, due: p.end_on };
+    const d = m ? milestoneDates(p, m) : (({ start, end }) => ({ start, due: end }))(spanOf(p));
     const s = d.start ?? monthStart(today());
     const e = d.due && d.due >= s ? d.due : null;
     return {
@@ -849,6 +851,11 @@
       start_on: s, end_on: e, lane_row: freeRow(lane, kind, s, e ?? addMonths(s, 3), also),
       show_milestones: !m && p.milestone.length > 0,
     };
+  }
+  /** A project's months, its own or (without them) its milestones' span, for the lists of projects to add. */
+  function spanText(p: Project): string {
+    const sp = spanOf(p);
+    return sp.start || sp.end ? `${sp.start ? fmtMonth(sp.start) : "…"} → ${sp.end ? fmtMonth(sp.end) : "…"}` : "no dates";
   }
   /** The ambition a new item serves, on the map: the one brought forward. */
   const focusAmb = () => (focusOn && focusOn !== "none" ? focusOn : null);
@@ -1266,7 +1273,7 @@
         {#each addFound.slice(0, 60) as x (x.p.id)}
           {#if x.hit}
             <button class="add-row" onclick={() => addFromPlanning(x.p, null, ad.lane, ad.amb)}>{x.p.name}
-              <span class="muted">{x.p.start_on || x.p.end_on ? `${x.p.start_on ? fmtMonth(x.p.start_on) : "…"} → ${x.p.end_on ? fmtMonth(x.p.end_on) : "…"}` : "no dates"}</span></button>
+              <span class="muted">{spanText(x.p)}</span></button>
           {:else}
             <p class="add-parent muted">{x.p.name} <span>· on Pathways</span></p>
           {/if}
@@ -1300,7 +1307,7 @@
               <input type="checkbox" checked={r.pick} disabled={r.already} onchange={(e) => (r.pick = e.currentTarget.checked)} />
               <span class="imp-name">{r.p.name}</span>
               <span class="muted">
-                {r.p.start_on || r.p.end_on ? `${r.p.start_on ? fmtMonth(r.p.start_on) : "…"} → ${r.p.end_on ? fmtMonth(r.p.end_on) : "…"}` : "no dates"}{r.p.milestone.length ? ` · ${r.p.milestone.length} milestones` : ""}
+                {spanText(r.p)}{r.p.milestone.length ? ` · ${r.p.milestone.length} milestones` : ""}
                 · {LANES.find((l) => l.key === r.lane)?.label} lane{r.already ? " · already on the map" : ""}
               </span>
             </label>

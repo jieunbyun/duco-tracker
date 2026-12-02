@@ -60,6 +60,16 @@ export function endOf(p: Project): string | null {
 }
 
 /**
+ * A project's span for Pathways: its own start and end, and where either is missing,
+ * the earliest and latest dates (start or due) of its milestones that still count.
+ */
+export function spanOf(p: Project): { start: string | null; end: string | null } {
+  const ds = p.milestone.filter((m) => m.status !== "dropped")
+    .flatMap((m) => [m.start_on, m.due_on]).filter((d): d is string => !!d).sort();
+  return { start: p.start_on ?? ds[0] ?? null, end: p.end_on ?? ds.at(-1) ?? null };
+}
+
+/**
  * A milestone's working dates, and where each comes from: its own; its connected
  * milestones (it starts when the last milestone it comes after is due, and is due
  * when the first one after it starts); else the project's start and end.
