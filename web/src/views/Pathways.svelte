@@ -158,7 +158,10 @@
   const LABEL_W = 110, GOAL_W = 270, GOAL_R = 44, GAP = 18, AXIS_H = 30, ROW_H = 58, NODE_H = 44, PAD = 10, MIN_W = 96;
   // GOAL_R: room right of the goals column for the goals' ○ and for links that loop between two goals
   let width = $state(1000);
-  const mapW = $derived(Math.max(width, 980));
+  // each year gets room of its own, so a long horizon runs past the screen rather than
+  // squeezing its items; drag the background (or scroll) to travel through it
+  const YEAR_W = 420;
+  const mapW = $derived(Math.max(width, 980, LABEL_W + years * YEAR_W + GOAL_W + GAP));
   const x0 = LABEL_W;
   // the goals column, only while a goal is on the map (ambitions are in the Ambitions view; a member's chart has them)
   const hasCol = $derived(member || nodes.some((n) => n.kind === "goal" && !isAmb(n)));
