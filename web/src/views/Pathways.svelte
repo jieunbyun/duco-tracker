@@ -527,6 +527,7 @@
   /** What to run when a newer column is missing; otherwise the message as it is. */
   function sqlHint(msg: string): string {
     const need = /milestone_id/.test(msg) ? ["Milestones on the map need", "0077_pw_milestone.sql"]
+      : /cov_hidden/.test(msg) ? ["Hiding activities needs", "0086_pw_cov_hidden.sql"]
       : /cov_order/.test(msg) ? ["Ordering the activities needs", "0085_pw_cov_order.sql"]
       : /ambition_order/.test(msg) ? ["Ordering the ambitions needs", "0078_pw_ambition_order.sql"]
       : /pw_node_ambition/.test(msg) ? ["Ticking an item for its ambitions needs", "0080_pw_node_ambition.sql"]
@@ -927,6 +928,19 @@
     }
   }
 
+  /** Leave an activity out of the Ambitions view (it stays everywhere else), or bring it back. */
+  async function hideRow(id: string, hidden: boolean) {
+    nodes = nodes.map((n) => (n.id === id ? { ...n, cov_hidden: hidden } : n)); // at once
+    try {
+      await undoable(hidden ? "Hid an activity" : "Showed an activity again", () => saveNode(id, { cov_hidden: hidden }));
+      await load();
+    } catch (e) {
+      const msg = (e as Error).message;
+      await load();
+      error = sqlHint(msg);
+    }
+  }
+
   // ---- + in the Ambitions view: something new, from Planning, or already on Pathways, for an ambition ----
   const LANE_KIND: Record<Lane, NodeKind> = {
     goals: "objective", awards: "award", publications: "project", teaching: "project", outreach: "project", grants: "grant",
@@ -1020,7 +1034,7 @@
     {#if loading}<p class="muted">Loading…</p>{:else}
       <PwCoverage items={covItems} ambitions={covAmbitions} ticks={ambTicks} via={ambVia} ready={!!ambLinks} readonly={!!preview.as}
                   projectName={(id) => projById.get(id)?.name ?? "a project"}
-                  onopen={openAny} ontick={tick} onadd={openAdding} onnewamb={newAmbition} onreorder={reorderAmbitions} onrows={reorderRows} />
+                  onopen={openAny} ontick={tick} onadd={openAdding} onnewamb={newAmbition} onreorder={reorderAmbitions} onrows={reorderRows} onhide={hideRow} />
     {/if}
   {:else}
   <div class="toolbar">

@@ -21,23 +21,25 @@
     onnewamb: () => void;
     onreorder: (ids: string[]) => void;
     onrows: (lane: Lane, ids: string[]) => void; // a type's rows shown, in a new order
+    onhide: (id: string, hidden: boolean) => void; // leave an activity out of this table, or bring it back
   };
-  let { items, ambitions, ticks, via, projectName, ready, readonly = false, onopen, ontick, onadd, onnewamb, onreorder, onrows }: Props = $props();
+  let { items, ambitions, ticks, via, projectName, ready, readonly = false, onopen, ontick, onadd, onnewamb, onreorder, onrows, onhide }: Props = $props();
 
   // ---- the filters, remembered on this computer ----
   const KEY = "pathways.coverage";
   type Show = "active" | "all";
   type Period = "year" | "12m" | "custom" | "all";
-  function saved(): { show: Show; period: Period; from: string; to: string } {
+  function saved(): { show: Show; period: Period; from: string; to: string; hidden: boolean } {
     try {
       const v = JSON.parse(localStorage.getItem(KEY) ?? "{}");
       return {
         show: v.show === "all" ? "all" : "active",
         period: ["year", "12m", "custom", "all"].includes(v.period) ? v.period : "all",
         from: typeof v.from === "string" ? v.from : "", to: typeof v.to === "string" ? v.to : "",
+        hidden: v.hidden === true,
       };
     } catch {
-      return { show: "active", period: "all", from: "", to: "" };
+      return { show: "active", period: "all", from: "", to: "", hidden: false };
     }
   }
   const s0 = saved();
@@ -45,8 +47,9 @@
   let period = $state<Period>(s0.period);
   let from = $state(s0.from); // "YYYY-MM"
   let to = $state(s0.to);
+  let showHidden = $state(s0.hidden); // the activities you hid, shown faded to bring back
   $effect(() => {
-    const v = JSON.stringify({ show, period, from, to });
+    const v = JSON.stringify({ show, period, from, to, hidden: showHidden });
     try { localStorage.setItem(KEY, v); } catch {}
   });
 
@@ -85,13 +88,15 @@
     { lane: "goals", label: "Objectives & knowledge gaps", always: false },
   ];
   const groups = $derived.by(() => {
-    const shown = items.filter((n) => (show === "all" || isActive(n)) && inPeriod(n));
+    const shown = items.filter((n) => (show === "all" || isActive(n)) && inPeriod(n) && (showHidden || !n.cov_hidden));
     return GROUPS.map((g) => ({
       ...g,
       rows: shown.filter((n) => n.lane === g.lane).sort(covSort),
     })).filter((g) => g.always || g.rows.length);
   });
-  const count = (rows: PwNode[], a: string) => rows.filter((n) => serves(n).ids.includes(a)).length;
+  const count = (rows: PwNode[], a: string) => rows.filter((n) => !n.cov_hidden && serves(n).ids.includes(a)).length;
+  /** How many the filters would show but you hid. */
+  const hiddenCount = $derived(items.filter((n) => n.cov_hidden && (show === "all" || isActive(n)) && inPeriod(n)).length);
 
   function when(n: PwNode): string {
     const s = n.start_on, e = n.end_on;
@@ -264,6 +269,10 @@
         <label>to <input type="month" bind:value={to} min={from || undefined} /></label>
       </span>
     {/if}
+    {#if hiddenCount || showHidden}
+      <button class="hid-toggle" class:on={showHidden} aria-pressed={showHidden} onclick={() => (showHidden = !showHidden)}
+              title="The activities you hid from this table, shown faded so you can bring them back">Show hidden ({hiddenCount})</button>
+    {/if}
     <span class="spacer"></span>
     {#if !readonly}<button class="primary" onclick={onnewamb}>+ Ambition</button>{/if}
   </div>
@@ -314,7 +323,7 @@
             </tr>
             {#each g.rows as n (n.id)}
               {@const sv = serves(n)}
-              <tr class:off={!isActive(n)} data-row={n.id} class:lifting={rowDrag?.id === n.id}
+              <tr class:off={!isActive(n)} class:hidden-row={n.cov_hidden} data-row={n.id} class:lifting={rowDrag?.id === n.id}
                   class:drop-above={!!rowDrag && rowDropAt?.before === n.id}
                   class:drop-below={!!rowDrag && rowDropAt?.before === null && rowDropAt?.last === n.id}>
                 <td class="c-name">
@@ -323,6 +332,11 @@
                           title="Drag to put these in your order" onpointerdown={(ev) => rowStart(ev, n)} onkeydown={(ev) => rowKey(ev, n)}>⠿</span>
                   {/if}
                   <button class="act" onclick={() => onopen(n.id)} title="Open it at the side">{n.milestone_id ? "◆ " : ""}{n.title}</button>
+                  {#if !readonly}
+                    <button class="hide" onclick={() => onhide(n.id, !n.cov_hidden)}
+                            title={n.cov_hidden ? "Show it in this table again" : "Hide it from this table (it stays on the map and in the list)"}
+                            aria-label={n.cov_hidden ? `Show “${n.title}” again` : `Hide “${n.title}” from this table`}>{n.cov_hidden ? "show" : "hide"}</button>
+                  {/if}
                   {#if note(n)}<span class="act-note">{note(n)}</span>{/if}
                 </td>
                 <td class="c-when" class:undated={!n.start_on && !n.end_on}>{when(n)}</td>
@@ -347,7 +361,7 @@
     <p class="hint muted">
       Click a cell to tick or untick it · a hollow square: it serves that ambition through its links (click to tick it) ·
       a <strong>0</strong> in a heading is a gap: <strong>+</strong> adds an activity there, new or from Planning · click a name to open it ·
-      drag an ambition's ⠿ to reorder them, or an activity's ⠿ to reorder it within its type · hold the mouse in the table and drag to scroll it sideways{period !== "all" ? " · an activity shows if its dates overlap the period; one without dates always shows" : ""}.
+      drag an ambition's ⠿ to reorder them, or an activity's ⠿ to reorder it within its type · <em>hide</em> on a row leaves it out, to keep only the key ones · hold the mouse in the table and drag to scroll it sideways{period !== "all" ? " · an activity shows if its dates overlap the period; one without dates always shows" : ""}.
     </p>
   {/if}
 </div>
@@ -415,6 +429,12 @@
   tr.lifting td { opacity: 0.45; }
   tr.drop-above td { box-shadow: inset 0 3px 0 var(--accent); }
   tr.drop-below td { box-shadow: inset 0 -3px 0 var(--accent); }
+  .hide { font-size: 0.7rem; padding: 0 0.35rem; margin-left: 0.4rem; opacity: 0; vertical-align: middle; }
+  tr:hover .hide, .hide:focus-visible, tr.hidden-row .hide { opacity: 1; }
+  tr.hidden-row .act, tr.hidden-row .c-when, tr.hidden-row .c-stage, tr.hidden-row .c-tick { opacity: 0.4; }
+  tr.hidden-row .act { text-decoration: line-through; }
+  .hid-toggle { font-size: 0.8rem; padding: 0.25rem 0.6rem; }
+  .hid-toggle.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
   .act-note { display: block; font-size: 0.72rem; color: var(--ink-soft); }
   tr.off .act, tr.off .c-when, tr.off .c-stage { opacity: 0.5; }
   tr.empty td { font-size: 0.8rem; font-style: italic; }
