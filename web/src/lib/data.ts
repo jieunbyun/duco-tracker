@@ -99,7 +99,10 @@ export async function loadEntryHours(from: string, to: string): Promise<EntryHou
 }
 
 // ---- projects and milestones ---------------------------------------------
-export const PROJECT_STATUSES = ["planned", "active", "paused", "dormant", "done", "dropped"] as const;
+/** What a project's status can be set to: live ('active': planned or active from its dates, see projectState), or one ticked. */
+export const PROJECT_STATUSES = ["active", "dormant", "done", "dropped"] as const;
+/** The states you tick on a project; with none ticked it is live. */
+export const TICKED_STATUSES = ["dormant", "done", "dropped"] as const;
 export const MILESTONE_STATUSES = ["active", "done", "dropped"] as const;
 
 export type Milestone = {

@@ -7,6 +7,7 @@
   import { planningGroups } from "./group";
   import { undoable } from "./undo.svelte";
   import { today } from "./dates";
+  import { LIVE_STATUSES } from "./plan";
 
   type Props = {
     failure: Failure | null; // null: a new one
@@ -53,7 +54,7 @@
       const a = c && area.get(c.c.area_id);
       return {
         id: p.id, milestones: [], order: (a?.i ?? 999) * 1000 + (c?.i ?? 999),
-        name: p.status === "active" ? p.name : `${p.name} (${p.status})`,
+        name: LIVE_STATUSES.has(p.status) ? p.name : `${p.name} (${p.status === "paused" ? "dormant" : p.status})`,
         group: `${a?.a.label ?? "Other"} › ${c?.c.label ?? "—"}`,
       };
     });

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { PROJECT_STATUSES, saveProject, deleteProject } from "./data";
+  import { TICKED_STATUSES, saveProject, deleteProject } from "./data";
   import type { Category, Project } from "./data";
   import { plannedOf } from "./horizon";
+  import { LIVE_STATUSES } from "./plan";
   import { fmtHours } from "./data";
 
   type Props = {
@@ -21,7 +22,15 @@
   const initial = untrack(() => project);
   let name = $state(initial?.name ?? "");
   let category_id = $state(initial?.category_id ?? untrack(() => categoryId));
-  let status = $state(initial?.status ?? "planned");
+  // only dormant, done or dropped is ticked (one at most); with none it is live, and its dates say
+  // whether it is planned (before its start) or active. Paused, from before 0088, is dormant.
+  const was = initial?.status === "paused" ? "dormant" : initial?.status;
+  let ticked = $state<string>(was && !LIVE_STATUSES.has(was) ? was : "");
+  const TICK_HINT: Record<string, string> = {
+    dormant: "Resting, not done: listed under Dormant projects to revisit",
+    done: "Finished",
+    dropped: "Given up",
+  };
   let start_on = $state(initial?.start_on ?? "");
   let end_on = $state(initial?.end_on ?? "");
   let planned = $state<number | null>(initial?.planned_hours ?? null);
@@ -41,7 +50,7 @@
       await saveProject(project?.id ?? null, {
         name: name.trim(),
         category_id,
-        status,
+        status: ticked || "active",
         start_on: start_on || null,
         end_on: end_on || null,
         planned_hours: planned === null || Number.isNaN(planned) ? null : planned,
@@ -83,12 +92,15 @@
       {/each}
     </select>
   </label>
-  <label>
-    Status
-    <select bind:value={status}>
-      {#each PROJECT_STATUSES as s (s)}<option value={s}>{s}</option>{/each}
-    </select>
-  </label>
+  <fieldset class="ticks">
+    <legend>Status <span class="hint">— none ticked: planned until its start date, then active</span></legend>
+    {#each TICKED_STATUSES as s (s)}
+      <label class="check" title={TICK_HINT[s]}>
+        <input type="checkbox" checked={ticked === s} onchange={(ev) => (ticked = (ev.target as HTMLInputElement).checked ? s : "")} />
+        {s === "dormant" ? "☾ dormant" : s}
+      </label>
+    {/each}
+  </fieldset>
   <label>Start <input type="date" bind:value={start_on} /></label>
   <label>End <input type="date" bind:value={end_on} min={start_on || undefined} /></label>
   <label>
@@ -138,6 +150,9 @@
   .hint { font-size: 0.75rem; }
   .check { display: flex; align-items: center; gap: 0.45rem; align-self: end; padding-bottom: 0.5rem; color: var(--ink); }
   .check input { width: auto; }
+  .ticks { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; align-items: center; border: none; margin: 0; padding: 0; grid-column: span 2; }
+  .ticks legend { font-size: 0.82rem; color: var(--ink-soft); padding: 0; margin-bottom: 0.25rem; }
+  .ticks .check { padding-bottom: 0; align-self: center; }
   .actions { display: flex; gap: 0.5rem; }
   .danger { margin-left: auto; color: var(--danger); }
 </style>

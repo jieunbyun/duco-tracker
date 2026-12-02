@@ -152,7 +152,7 @@
       if (f.project_id === NEW_PLANNING) {
         if (!newCategory) throw new Error("Choose the Planning category for the new project.");
         f.project_id = await saveProject(null, {
-          name: f.title.trim(), category_id: newCategory, status: f.potential ? "planned" : "active",
+          name: f.title.trim(), category_id: newCategory, status: "active", // planned or active from its dates
           start_on: startOn, end_on: endOn, planned_hours: null, is_important: false,
           notes: f.detail.trim() || null, folder_url: f.folder_url.trim() || null,
         });

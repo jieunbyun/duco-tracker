@@ -7,6 +7,7 @@
   import Sortable from "../lib/Sortable.svelte";
   import type { Taxonomy, Project, HourRow, Category } from "../lib/data";
   import { horizonRange, projectLoad, areaHorizons, plannedOf, PLANNABLE_KINDS, PACE_DAYS } from "../lib/horizon";
+  import { projectState } from "../lib/plan";
   import type { ProjectLoad } from "../lib/horizon";
   import { fmtDay, today, addDays } from "../lib/dates";
   import ProjectEditor from "../lib/ProjectEditor.svelte";
@@ -70,7 +71,7 @@
     const p = projects.find((x) => x.milestone.some((m) => m.id === id)) ?? projects.find((x) => x.id === pid);
     if (!p) return;
     if (["done", "dropped"].includes(p.status)) showFinished = true;
-    if (p.status === "dormant") showDormant = true;
+    if (projectState(p, today()) === "dormant") showDormant = true;
     expanded = p.id;
     target = id;
     await tick();
@@ -205,10 +206,10 @@
   let addingTo = $state<string | null>(null); // category id
 
   // dormant ones (resting, to revisit) are never in their categories' lists: they have their own, below
-  const visible = $derived(projects.filter((p) => p.status !== "dormant" && (showFinished || !["done", "dropped"].includes(p.status))));
+  const visible = $derived(projects.filter((p) => projectState(p, today()) !== "dormant" && (showFinished || !["done", "dropped"].includes(p.status))));
   let showDormant = $state(false);
   const catIndex = $derived(new Map((tax?.categories ?? []).map((c, i) => [c.id, i])));
-  const dormant = $derived(projects.filter((p) => p.status === "dormant").sort((a, b) => {
+  const dormant = $derived(projects.filter((p) => projectState(p, today()) === "dormant").sort((a, b) => {
     const ca = tax?.categories.find((c) => c.id === a.category_id), cb = tax?.categories.find((c) => c.id === b.category_id);
     return (areaIndex.get(ca?.area_id ?? "") ?? 99) - (areaIndex.get(cb?.area_id ?? "") ?? 99)
       || (catIndex.get(a.category_id) ?? 999) - (catIndex.get(b.category_id) ?? 999) || byPlanningOrder(a, b);
@@ -456,7 +457,7 @@
                 <span class="p-name" class:key={isKey(p.id)} title={isKey(p.id) ? "Key work: in Pathways' Ambitions table" : undefined}>
                   {#if p.is_important}<span class="star" title="Important">★</span>{/if}{p.name}<FolderLink url={p.folder_url} />
                   {#if p.group_project_id}<span class="shared" title={`Stands for the shared project “${sharedTitle(p)}”`}>⇄</span>{/if}
-                  <span class="chip status-{p.status}">{p.status}</span>
+                  <span class="chip status-{projectState(p, today())}">{projectState(p, today())}</span>
                 </span>
                 <span class="p-dates muted">{period(p)}</span>
                 <span class="meter" aria-hidden="true">

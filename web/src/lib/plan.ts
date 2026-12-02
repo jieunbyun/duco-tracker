@@ -10,7 +10,19 @@ import type { Project } from "./data";
 import { daysIn } from "./dates";
 import type { Range } from "./dates";
 
-export const LIVE_STATUSES = new Set(["planned", "active", "paused"]);
+// a live project is 'active'; 'planned' and 'paused' were statuses before 0088_project_dormant.sql (which
+// makes them active and dormant) and count as live until it is run
+export const LIVE_STATUSES = new Set(["active", "planned", "paused"]);
+
+/**
+ * A project's state as shown: dormant, done or dropped when ticked; otherwise planned until its
+ * start date and active from then on (or when it has no start date).
+ */
+export function projectState(p: { status: string; start_on: string | null }, todayIso: string): string {
+  if (p.status === "paused") return "dormant";
+  if (!LIVE_STATUSES.has(p.status)) return p.status;
+  return p.start_on && p.start_on > todayIso ? "planned" : "active";
+}
 
 export type Flag = "no-plan" | "no-end" | "overdue" | "over-budget" | null;
 
