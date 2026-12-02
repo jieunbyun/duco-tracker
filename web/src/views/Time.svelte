@@ -237,6 +237,12 @@
   function pct(part: number, whole: number): string {
     return whole > 0 ? `${Math.round((100 * part) / whole)}%` : "—";
   }
+  /** How far hours are over (+) or under (−) a target, e.g. "+3.5 h" or "−2 h"; "" with no target. */
+  function diff(actual: number, target: number): string {
+    if (!(target > 0)) return "";
+    const d = Math.round((actual - target) * 100) / 100;
+    return d === 0 ? "±0 h" : `${d > 0 ? "+" : "−"}${fmtHours(Math.abs(d))}`;
+  }
 </script>
 
 <section class="time">
@@ -267,7 +273,7 @@
       <div class="kpi">
         <span class="kpi-label">Logged</span>
         <span class="kpi-value">{fmtHours(totals.logged)}</span>
-        <span class="kpi-sub">{pct(totals.logged, totals.target)} of target {basisWord}</span>
+        <span class="kpi-sub">{pct(totals.logged, totals.target)} of target {basisWord}{totals.target > 0 ? ` · ${diff(totals.logged, totals.target)}` : ""}</span>
       </div>
       <div class="kpi">
         <span class="kpi-label">Target {basisWord}</span>
@@ -287,7 +293,7 @@
         <span class="kpi-label">Core</span>
         <span class="kpi-value">{fmtHours(totals.core)}</span>
         <span class="kpi-sub">
-          {coreWeekly ? `${pct(totals.core, coreTarget)} of core target ${basisWord} · ` : ""}{pct(totals.core, totals.logged)} of logged
+          {coreWeekly ? `${pct(totals.core, coreTarget)} of core target ${basisWord}${coreTarget > 0 ? ` (${diff(totals.core, coreTarget)})` : ""} · ` : ""}{pct(totals.core, totals.logged)} of logged
         </span>
       </div>
     </div>
@@ -305,7 +311,7 @@
           </div>
           <span class="value">
             <strong>{fmtHours(totals.core)}</strong> of {fmtHours(coreTarget)}
-            <span class="muted">· {pct(totals.core, coreTarget)}</span>
+            <span class="muted">· {pct(totals.core, coreTarget)}{coreTarget > 0 ? ` · ${diff(totals.core, coreTarget)}` : ""}</span>
           </span>
           <span class="email muted">{fmtHours(totals.corePerWeek)} a working week on average</span>
         </div>
@@ -316,7 +322,7 @@
     {#if coreWeeks.length > 1}
       <div class="weeks" role="img" aria-label="Core hours per week">
         {#each coreWeeks as w (w.start)}
-          <div class="wk" title={`Week of ${w.label}: ${fmtHours(w.hours)} core${w.target ? ` of ${fmtHours(w.target)}` : ""}${w.partial ? " (part week)" : ""}`}>
+          <div class="wk" title={`Week of ${w.label}: ${fmtHours(w.hours)} core${w.target ? ` of ${fmtHours(w.target)} (${diff(w.hours, w.target)})` : ""}${w.partial ? " (part week)" : ""}`}>
             <div class="wk-col">
               <div class="wk-bar" class:met={w.target > 0 && w.hours >= w.target} style:height={`${(100 * w.hours) / coreMax}%`}></div>
               {#if w.target > 0}<div class="wk-tick" style:bottom={`${(100 * w.target) / coreMax}%`}></div>{/if}
@@ -341,7 +347,7 @@
           </div>
           <span class="value">
             <strong>{fmtHours(p.actual)}</strong> of {fmtHours(p.target)}
-            <span class="muted">· {pct(p.actual, p.target)}</span>
+            <span class="muted">· {pct(p.actual, p.target)}{p.target > 0 ? ` · ${diff(p.actual, p.target)}` : ""}</span>
           </span>
           {#if p.emailTarget > 0 || p.email > 0}
             <span class="email muted">email {fmtHours(p.email)} of {fmtHours(p.emailTarget)}</span>
@@ -361,7 +367,7 @@
           </div>
           <span class="value">
             <strong>{fmtHours(combo.actual)}</strong> of {fmtHours(combo.target)}
-            <span class="muted">· {pct(combo.actual, combo.target)}</span>
+            <span class="muted">· {pct(combo.actual, combo.target)}{combo.target > 0 ? ` · ${diff(combo.actual, combo.target)}` : ""}</span>
           </span>
           <span class="email muted">
             {combo.parts.map((part) => `${part!.area.label} ${fmtHours(part!.actual)}`).join(" + ")}
