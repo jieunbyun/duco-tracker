@@ -6,7 +6,7 @@
   } from "./pathways";
   import type { PwNode, PwNodeFields, PwLink, PwRevision, NodeKind, Lane, GrantStage } from "./pathways";
   import type { Project } from "./data";
-  import { setProjectDates, saveProject, setMilestoneDates } from "./data";
+  import { setProjectDates, saveProject, setMilestoneDates, setProjectName, setMilestoneTitle } from "./data";
   import type { Taxonomy } from "./data";
   import type { Reading } from "./reading";
   import type { GroupProject, Member } from "./group";
@@ -94,7 +94,8 @@
   const ms0 = n0?.milestone_id
     ? untrack(() => projects).find((x) => x.id === n0.project_id)?.milestone.find((m) => m.id === n0.milestone_id)
     : undefined;
-  // a linked Planning project lends its current name and dates
+  // a linked Planning project lends its current name and dates (a milestone's item, the milestone's name)
+  if (ms0) f.title = ms0.title;
   {
     const p = n0?.project_id ? untrack(() => projects).find((x) => x.id === n0.project_id) : undefined;
     if (p && !ms0) {
@@ -183,6 +184,9 @@
       if (p && !ms0 && (startOn !== p.start_on || endOn !== p.end_on)) {
         await setProjectDates(p.id, startOn, endOn);
       }
+      // renamed here, renamed in Planning too
+      if (p && !ms0 && f.title.trim() !== p.name) await setProjectName(p.id, f.title.trim());
+      if (ms0 && f.title.trim() !== ms0.title) await setMilestoneTitle(ms0.id, f.title.trim());
       // and a milestone's item, the milestone's
       if (ms0 && (startOn !== wasStart || endOn !== wasEnd)) await setMilestoneDates(ms0.id, { start_on: startOn, due_on: endOn });
       const id = await saveNode(n0?.id ?? null, fields);
@@ -259,8 +263,8 @@
   </label>
 
   <label class="wide">{f.kind === "person" ? "Name and role" : "Title"}
-    <input bind:value={f.title} required readonly={!!linkedProject} />
-    {#if linkedProject}<span class="synced">Named in Planning; its dates here and in Planning stay in step.</span>{/if}
+    <input bind:value={f.title} required />
+    {#if linkedProject}<span class="synced">{ms0 ? "The milestone's" : "The Planning project's"} name: renaming it here renames it in Planning too, and its dates stay in step.</span>{/if}
   </label>
   {#if f.kind === "goal" && !goalsServe}
     {#if n0?.ambition_id && ambitionChoices.length}
@@ -296,7 +300,7 @@
   {/if}
 
   {#if ms0}
-    <p class="synced wide">◆ A milestone of “{linkedProject?.name}” in Planning: its name and dates come from there, and moving it here moves it there.</p>
+    <p class="synced wide">◆ A milestone of “{linkedProject?.name}” in Planning: its name and dates come from there, and renaming or moving it here changes it there.</p>
   {/if}
   {#if f.kind === "project" && !ms0}
     <label class="wide">Planning project (if it exists)

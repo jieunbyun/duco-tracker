@@ -191,6 +191,10 @@ export async function saveProject(id: string | null, fields: ProjectFields): Pro
 export async function setProjectDates(id: string, start_on: string | null, end_on: string | null): Promise<void> {
   await check(supabase.from("project").update({ start_on, end_on }).eq("id", id));
 }
+/** A project's name, as renamed on Pathways. */
+export async function setProjectName(id: string, name: string): Promise<void> {
+  await check(supabase.from("project").update({ name }).eq("id", id));
+}
 export async function setProjectStatus(id: string, status: string): Promise<void> {
   await check(supabase.from("project").update({ status }).eq("id", id));
 }
@@ -217,6 +221,10 @@ export async function saveMilestoneOrder(ids: string[], before: Map<string, numb
     const order = (i + 1) * 10;
     if (before.get(id) !== order) await check(supabase.from("milestone").update({ sort_order: order }).eq("id", id));
   }
+}
+/** A milestone's name, as renamed on Pathways. */
+export async function setMilestoneTitle(id: string, title: string): Promise<void> {
+  await check(supabase.from("milestone").update({ title }).eq("id", id));
 }
 /** A milestone's own dates (either or both), as moved on Pathways. */
 export async function setMilestoneDates(id: string, dates: { start_on?: string | null; due_on?: string | null }): Promise<void> {
