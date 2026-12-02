@@ -3,7 +3,7 @@
   // Its title, whether it still stands (☾ dormant, resting for now; ⊘ outdated, done or let go), and its notes,
   // added here or in Experiments (›). A new one: just its title, put last among them.
   import { untrack } from "svelte";
-  import { addTopic, saveTopic, deleteTopic, addNote, saveNote, TAG_LABEL, levelOf, levelFields, noteCount, LEVELS, placesOf } from "./experiments";
+  import { addTopic, saveTopic, deleteTopic, addNote, saveNote, deleteNote, TAG_LABEL, levelOf, levelFields, noteCount, LEVELS, placesOf } from "./experiments";
   import type { Topic, Note, Tag, Level } from "./experiments";
   import { undoable } from "./undo.svelte";
   import { fmtDay } from "./dates";
@@ -75,6 +75,37 @@
       noteText = "";
     }
   }
+  // ---- click a note's text to edit it (or Tab to it and press Enter), as in Experiments ----
+  let editId = $state<string | null>(null);
+  let editText = $state("");
+  function startEdit(n: Note) {
+    if (readonly || busy) return;
+    editId = n.id;
+    editText = n.body;
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".pw-amb .edit-note textarea")?.focus());
+  }
+  /** Clicking the text edits it, unless the click is on a link in it or ends a text selection. */
+  function clickNote(ev: MouseEvent, n: Note) {
+    if (editId || (ev.target as HTMLElement).closest("a") || window.getSelection()?.toString()) return;
+    startEdit(n);
+  }
+  async function saveEdit(ev?: Event) {
+    ev?.preventDefault();
+    const n = mine.find((x) => x.id === editId);
+    const body = editText.trim();
+    if (!n || !body) return;
+    if (body === n.body) return void (editId = null);
+    if (await change("Changed a note", () => saveNote(n.id, { body }))) editId = null;
+  }
+  async function removeNote(n: Note) {
+    if (!confirm("Delete this note? (Undo brings it back.)")) return;
+    if (await change("Deleted a note", () => deleteNote(n.id))) editId = null;
+  }
+  function editKeys(ev: KeyboardEvent) {
+    if (ev.key === "Escape") { ev.preventDefault(); editId = null; }
+    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) saveEdit(ev);
+  }
+
   /** ☾ or ⊘ on a note: clicking the one it has makes it active again. */
   function flip(n: Note, to: "dormant" | "outdated") {
     const l = levelOf(n) === to ? "active" : to;
@@ -138,7 +169,7 @@
                   onkeydown={(ev) => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); addTo(); } }}></textarea>
       {/if}
       {#if mine.length}
-        <div class="nlist"><Sortable items={mine} row={noteRow} onreorder={reorder} disabled={busy || readonly} /></div>
+        <div class="nlist"><Sortable items={mine} row={noteRow} onreorder={reorder} disabled={busy || readonly || !!editId} /></div>
       {:else}
         <p class="muted small">No notes yet.</p>
       {/if}
@@ -147,9 +178,32 @@
 </div>
 
 {#snippet noteRow(n: Note)}
+  {#if editId === n.id}
+    <form class="edit-note" onsubmit={saveEdit}>
+      <textarea rows="3" bind:value={editText} disabled={busy} aria-label="The note" onkeydown={editKeys}></textarea>
+      <div class="row">
+        <button type="button" class="danger" disabled={busy} onclick={() => removeNote(n)}>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" onclick={() => (editId = null)}>Cancel</button>
+        <button class="primary" disabled={busy || !editText.trim()}>Save</button>
+      </div>
+    </form>
+  {:else}
             <div class="nrow" class:outdated={n.outdated} class:dormant={levelOf(n) === "dormant"}>
               <span class="when">{fmtDay(n.noted_on)}</span>
-              <span class="body"><Linked text={n.body} /></span>
+              {#if readonly}
+                <span class="body"><Linked text={n.body} /></span>
+              {:else}
+                <!-- click the text (or Tab to it and press Enter) to edit or delete it -->
+                <span class="body" class:editable={!editId && !busy} title={editId ? undefined : "Click to edit"}
+                      role="button" tabindex={editId ? -1 : 0} onclick={(ev) => clickNote(ev, n)}
+                      onkeydown={(ev) => {
+                        if ((ev.key === "Enter" || ev.key === " ") && ev.target === ev.currentTarget && !editId) {
+                          ev.preventDefault();
+                          startEdit(n);
+                        }
+                      }}><Linked text={n.body} /></span>
+              {/if}
               {#if !readonly}
                 <span class="marks">
                 <button type="button" class="out dorm" class:on={levelOf(n) === "dormant"} disabled={busy} aria-pressed={levelOf(n) === "dormant"}
@@ -161,6 +215,7 @@
                 </span>
               {/if}
             </div>
+  {/if}
 {/snippet}
 
 <style>
@@ -184,6 +239,10 @@
   .nrow { display: grid; grid-template-columns: auto 1fr auto; gap: 0 0.6rem; font-size: 0.85rem; align-items: start; }
   .nrow .when { font-size: 0.72rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; padding-top: 0.12rem; white-space: nowrap; }
   .nrow .body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+  .nrow .body.editable { cursor: text; }
+  .nrow .body:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+  .edit-note { display: grid; gap: 0.35rem; margin: 0.2rem 0; }
+  .edit-note textarea { font-size: 0.85rem; }
   .nrow.outdated .body { color: var(--ink-soft); opacity: 0.75; }
   .nrow.dormant .body { color: var(--ink-soft); }
   .marks { display: flex; }
