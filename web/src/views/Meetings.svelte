@@ -11,6 +11,7 @@
   import {
     loadAll, saveSeries, deleteSeries, saveMeeting, deleteMeeting, importLog, sendToWeek, parseTex, toTex, downloadTex,
     HEADINGS, isObservations, isAction, isOthers, isAgenda, tickField, linesOf, calendarBetween, calendarFor, addToCalendar,
+    notesOf, withNote, withoutNote,
   } from "../lib/meetings";
   import type { Series, Meeting, Section, ParsedLog, CalendarEntry } from "../lib/meetings";
   import BackLink from "../lib/BackLink.svelte";
@@ -112,7 +113,7 @@
   // ---- search: every word, anywhere in a meeting -----------------------------------------
   const words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
   const haystack = (m: Meeting) =>
-    [m.title, m.people, m.met_on, fmtDay(m.met_on), seriesName(m.series_id), ...m.sections.flatMap((s) => [s.heading, s.body])]
+    [m.title, m.people, m.met_on, fmtDay(m.met_on), seriesName(m.series_id), ...m.sections.flatMap((s) => [s.heading, s.body, ...Object.values(s.notes ?? {}).flat().map((n) => n.body)])]
       .join(" ").toLowerCase();
   const found = $derived(words.length ? meetings.filter((m) => words.every((w) => haystack(m).includes(w))) : []);
 
@@ -215,7 +216,36 @@
     meetings = meetings.map((x) => (x.id === m.id ? { ...x, sections } : x)); // at once; the reload confirms it
     const what = isAgenda(s.heading) ? "an agenda item" : "an action";
     act(had.includes(line) ? `Unticked ${what}` : `Ticked ${what}`, () => saveMeeting(m.id, { sections }));
+    // one of your actions ticked off: a box to say how it went (as in the Logbook), if you like
+    if (isAction(s.heading) && !had.includes(line)) openNote(m.id, si, line);
   }
+
+  // ---- comments on your actions, dated, newest first (as on a Logbook action) -----------------
+  let noting = $state<{ m: string; si: number; line: string } | null>(null);
+  let noteText = $state("");
+  const isNoting = (m: Meeting, si: number, line: string) => noting?.m === m.id && noting.si === si && noting.line === line;
+  async function openNote(m: string, si: number, line: string) {
+    noting = { m, si, line };
+    noteText = "";
+    await tick();
+    document.querySelector<HTMLInputElement>(".note-form input")?.focus();
+  }
+  function addNote(m: Meeting, si: number, line: string) {
+    const body = noteText;
+    noting = null;
+    noteText = "";
+    if (!body.trim()) return;
+    const sections = withSection(m, si, (s) => withNote(s, line, body));
+    meetings = meetings.map((x) => (x.id === m.id ? { ...x, sections } : x));
+    act("Commented on an action", () => saveMeeting(m.id, { sections }));
+  }
+  function removeNote(m: Meeting, si: number, line: string, at: string) {
+    if (!confirm("Delete this comment?")) return;
+    const sections = withSection(m, si, (s) => withoutNote(s, line, at));
+    meetings = meetings.map((x) => (x.id === m.id ? { ...x, sections } : x));
+    act("Deleted a comment", () => saveMeeting(m.id, { sections }));
+  }
+  const noteKeys = (ev: KeyboardEvent) => { if (ev.key === "Escape") { noting = null; noteText = ""; } };
   function removeMeeting(m: Meeting) {
     if (!confirm(`Delete the meeting of ${fmtDay(m.met_on)}${m.title ? ` (${m.title})` : ""}? (Undo brings it back.)`)) return;
     act("Deleted meeting", () => deleteMeeting(m.id));
@@ -231,12 +261,25 @@
   function withSection(m: Meeting, si: number, change: (s: Section) => Section): Section[] {
     return m.sections.map((s, i) => (i === si ? change({ ...s }) : s));
   }
-  async function handled(t: Todo, toWeek: boolean) {
+  /** Sent to Week, or ticked off — with, for your own, a comment on how it went (optional). */
+  async function handled(t: Todo, toWeek: boolean, comment = "") {
     const note = `From the meeting of ${fmtDay(t.m.met_on)}: ${seriesName(t.m.series_id)}${t.m.title ? ` — ${t.m.title}` : ""}`;
+    closing = null;
+    closingText = "";
     await act(toWeek ? `Sent “${t.line}” to Week` : `Ticked off “${t.line}”`, async () => {
       if (toWeek) await sendToWeek(t.line, note);
-      await saveMeeting(t.m.id, { sections: withSection(t.m, t.si, (s) => ({ ...s, sent: [...(s.sent ?? []), t.line] })) });
+      await saveMeeting(t.m.id, { sections: withSection(t.m, t.si, (s) => withNote({ ...s, sent: [...(s.sent ?? []), t.line] }, t.line, comment)) });
     });
+  }
+  // ✓ on one of your open actions: first a box for a comment, then Done
+  const keyOf = (t: Todo) => `${t.m.id}|${t.si}|${t.line}`;
+  let closing = $state<string | null>(null);
+  let closingText = $state("");
+  async function startClosing(t: Todo) {
+    closing = keyOf(t);
+    closingText = "";
+    await tick();
+    document.querySelector<HTMLInputElement>(".close-form input")?.focus();
   }
 
   // ---- import ----------------------------------------------------------------------------
@@ -421,13 +464,23 @@
                 <div>
                   <span class="eyebrow">My open actions</span>
                   <ul>
-                    {#each toDo as t (`${t.m.id}|${t.si}|${t.line}`)}
-                      <li>
-                        <span class="what">{t.line} <span class="muted small">· {fmtDay(t.m.met_on)}</span></span>
-                        <span class="acts">
-                          <button class="mini" title="Add it to this week's to-dos in Week" onclick={() => handled(t, true)}>→ Week</button>
-                          <button class="mini" title="Done, or no longer needed: off this list" onclick={() => handled(t, false)}>✓</button>
-                        </span>
+                    {#each toDo as t (keyOf(t))}
+                      {@const said = notesOf(t.m.sections[t.si], t.line).length}
+                      <li class:closing={closing === keyOf(t)}>
+                        <span class="what">{t.line} <span class="muted small">· {fmtDay(t.m.met_on)}{said ? ` · 💬 ${said}` : ""}</span></span>
+                        {#if closing === keyOf(t)}
+                          <form class="close-form" onsubmit={(ev) => { ev.preventDefault(); handled(t, false, closingText); }}>
+                            <input bind:value={closingText} placeholder="Comment (optional): how it went…" aria-label="Comment"
+                                   onkeydown={(ev) => { if (ev.key === "Escape") closing = null; }} />
+                            <button class="mini primary" type="submit">✓ Done</button>
+                            <button class="mini" type="button" onclick={() => (closing = null)}>Cancel</button>
+                          </form>
+                        {:else}
+                          <span class="acts">
+                            <button class="mini" title="Add it to this week's to-dos in Week" onclick={() => handled(t, true)}>→ Week</button>
+                            <button class="mini" title="Done, or no longer needed: off this list (with a comment, if you like)" onclick={() => startClosing(t)}>✓</button>
+                          </span>
+                        {/if}
                       </li>
                     {/each}
                   </ul>
@@ -498,8 +551,33 @@
               <ul class="agenda">
                 {#each linesOf(s.body) as line (line)}
                   <li class:done={s[f]?.includes(line)}>
-                    <label><input type="checkbox" checked={!!s[f]?.includes(line)} onchange={() => tickLine(m, si, line)} />
-                      <span>{@html inline(line)}</span></label>
+                    <div class="line">
+                      <label><input type="checkbox" checked={!!s[f]?.includes(line)} onchange={() => tickLine(m, si, line)} />
+                        <span>{@html inline(line)}</span></label>
+                      {#if isAction(s.heading) && !isNoting(m, si, line)}
+                        <button class="link small comment-btn" title="Add a dated comment" onclick={() => openNote(m.id, si, line)}>comment</button>
+                      {/if}
+                    </div>
+                    {#if isAction(s.heading)}
+                      {#if notesOf(s, line).length}
+                        <ul class="thread">
+                          {#each notesOf(s, line) as n (n.at)}
+                            <li>
+                              <span class="when">{fmtDay(n.at.slice(0, 10))}</span>
+                              <span class="text">{@html inline(n.body)}</span>
+                              <button class="x" aria-label="Delete comment" title="Delete" onclick={() => removeNote(m, si, line, n.at)}>✕</button>
+                            </li>
+                          {/each}
+                        </ul>
+                      {/if}
+                      {#if isNoting(m, si, line)}
+                        <form class="note-form" onsubmit={(ev) => { ev.preventDefault(); addNote(m, si, line); }}>
+                          <input bind:value={noteText} placeholder="Comment: how it went, what next…" aria-label="Comment" onkeydown={noteKeys} />
+                          <button class="mini" type="submit">Add</button>
+                          <button class="mini" type="button" onclick={() => { noting = null; noteText = ""; }}>Skip</button>
+                        </form>
+                      {/if}
+                    {/if}
                   </li>
                 {/each}
               </ul>
@@ -617,7 +695,22 @@
   .agenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
   .agenda label { display: flex; gap: 0.45rem; align-items: flex-start; cursor: pointer; font-size: 0.93rem; }
   .agenda input { width: auto; margin-top: 0.25rem; flex-shrink: 0; }
-  .agenda li.done span { text-decoration: line-through; color: var(--ink-soft); }
+  .agenda li.done .line span { text-decoration: line-through; color: var(--ink-soft); }
+  .agenda .line { display: flex; gap: 0.6rem; align-items: baseline; }
+  .comment-btn { font-family: var(--font-ui); opacity: 0; flex-shrink: 0; }
+  .agenda li:hover .comment-btn, .comment-btn:focus-visible { opacity: 1; }
+  @media (hover: none) { .comment-btn { opacity: 1; } }
+  .thread { list-style: none; margin: 0.15rem 0 0.2rem 1.4rem; padding: 0 0 0 0.6rem; border-left: 2px solid var(--rule); display: grid; gap: 0.1rem; font-size: 0.86rem; }
+  .thread li { display: flex; gap: 0.5rem; align-items: baseline; }
+  .thread .when { font-family: var(--font-ui); font-size: 0.75rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .thread .text { overflow-wrap: anywhere; }
+  .thread .x { background: none; border: none; padding: 0 0.2rem; color: var(--ink-soft); cursor: pointer; font-size: 0.75rem; opacity: 0; }
+  .thread li:hover .x, .thread .x:focus-visible { opacity: 1; }
+  .note-form, .close-form { display: flex; gap: 0.3rem; align-items: center; }
+  .note-form { margin: 0.2rem 0 0.3rem 1.4rem; }
+  .note-form input, .close-form input { flex: 1; min-width: 8rem; padding: 0.2rem 0.4rem; font-size: 0.85rem; }
+  .follow li.closing { flex-wrap: wrap; }
+  .follow li.closing .close-form { flex-basis: 100%; }
   .cal-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; font-size: 0.9rem; }
   .cal-row input[type="time"] { width: auto; padding: 0.2rem 0.3rem; }
   .choices { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }

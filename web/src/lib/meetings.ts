@@ -4,8 +4,16 @@ import { supabase } from "./supabase";
 import { check } from "./data";
 import { today, addDays } from "./dates";
 
-/** `sent`: action lines sent to Week or ticked off; `done`: agenda items covered. */
-export type Section = { heading: string; body: string; closed?: boolean; sent?: string[]; done?: string[] };
+/** A dated comment on one of your action lines (as on a Logbook action): `at` is when it was written. */
+export type ActionNote = { at: string; body: string };
+/**
+ * `sent`: action lines sent to Week or ticked off; `done`: agenda items covered;
+ * `notes`: your actions' comments, by the line they are on, newest first.
+ */
+export type Section = {
+  heading: string; body: string; closed?: boolean; sent?: string[]; done?: string[];
+  notes?: Record<string, ActionNote[]>;
+};
 export type Series = { id: string; name: string; headings: string[]; project_id: string | null; created_at: string };
 export type Meeting = {
   id: string; series_id: string; met_on: string; title: string | null; people: string | null;
@@ -49,6 +57,7 @@ function labelled(h: string, body: string): string {
 export function asTwo(sections: Section[]): Section[] {
   const discussion: string[] = [], actions: string[] = [], sent: string[] = [], agenda: string[] = [], done: string[] = [];
   const others: string[] = [], othersSent: string[] = [], observations: string[] = [];
+  const notes: Record<string, ActionNote[]> = {};
   /** Lines of "They will: …" (or "- They will:" with lines nested under it) taken out of `body`. */
   const theirs = (body: string): string => {
     const keep: string[] = [];
@@ -71,6 +80,7 @@ export function asTwo(sections: Section[]): Section[] {
       const mine = theirs(body);
       if (linesOf(mine).length) actions.push(mine);
       sent.push(...(s.sent ?? []));
+      for (const [line, ns] of Object.entries(s.notes ?? {})) notes[line] = [...(notes[line] ?? []), ...ns];
     }
     else if (/^(they will|others'? actions|their actions)$/i.test(h)) { others.push(body); othersSent.push(...(s.sent ?? [])); }
     else if (/^(observations?|impressions?|(my )?comments?|reflections?)$/i.test(h)) observations.push(body);
@@ -83,10 +93,26 @@ export function asTwo(sections: Section[]): Section[] {
   return [
     { heading: AGENDA, body: join(agenda), ...(done.length ? { done } : {}) },
     { heading: DISCUSSION, body: join(discussion) },
-    { heading: ACTIONS, body: join(actions), ...(sent.length ? { sent } : {}) },
+    { heading: ACTIONS, body: join(actions), ...(sent.length ? { sent } : {}), ...(Object.keys(notes).length ? { notes } : {}) },
     { heading: OTHERS, body: join(others), ...(othersSent.length ? { sent: othersSent } : {}) },
     { heading: OBSERVATIONS, body: join(observations) },
   ];
+}
+
+/** An action line's comments, newest first. */
+export const notesOf = (s: Section, line: string): ActionNote[] =>
+  [...(s.notes?.[line] ?? [])].sort((a, b) => b.at.localeCompare(a.at));
+/** The section with a comment added to `line` (an empty one adds nothing). */
+export function withNote(s: Section, line: string, body: string): Section {
+  if (!body.trim()) return s;
+  return { ...s, notes: { ...s.notes, [line]: [{ at: new Date().toISOString(), body: body.trim() }, ...(s.notes?.[line] ?? [])] } };
+}
+/** The section without the comment on `line` written at `at`. */
+export function withoutNote(s: Section, line: string, at: string): Section {
+  const rest = (s.notes?.[line] ?? []).filter((n) => n.at !== at);
+  const notes = { ...s.notes };
+  if (rest.length) notes[line] = rest; else delete notes[line];
+  return { ...s, notes };
 }
 
 // ---- loading and saving ------------------------------------------------------------------

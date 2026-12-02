@@ -407,14 +407,16 @@
       project if you like. A meeting can be planned ahead with its <em>Agenda</em> — one item a line, ticked off on the
       day — and then kept with its <em>Discussion</em>, <em>My actions</em>, <em>Others' actions</em> and <em>Observations</em> (your own comments on how it went). Write a
       line for each point: in the discussion each line is a bullet (“  - ” nests one); in the agenda and both lists of
-      actions each line is a tick box, ticked on the meeting itself. A web address shows as a short <em>link</em> (the address on hover), or write [text](https://…) to name it. Meetings still to come are
+      actions each line is a tick box, ticked on the meeting itself. Ticking one of <em>My actions</em> opens a box for a
+      comment on how it went (Enter adds it, <em>Skip</em> or Esc leaves it), and <em>comment</em> beside any of them adds
+      one later: each shows under its action, dated, newest first (✕ deletes it), as on a Logbook action. A web address shows as a short <em>link</em> (the address on hover), or write [text](https://…) to name it. Meetings still to come are
       listed first, under <em>Coming up</em>, soonest first. A meeting can be tied to its entry on the Week calendar
       (<em>Link to the calendar…</em> in its form: one of that day's meetings, or <em>+ Add to the calendar</em> with
       its times); its <em>📅 date and time ›</em> then opens that week with the meeting picked out, and
       <em>← Back to the agenda</em> returns. From the calendar, a meeting's menu has <em>📋 + Agenda…</em> (a new
       meeting here for it, with its date and title) or <em>📋 Open agenda ›</em>, and meetings with an agenda show 📋;
       <em>← Back to Week</em> returns. Actions not yet ticked are listed at the top of the series: <em>My open
-      actions</em> (<em>→ Week</em> makes one a to-do this week, ✓ ticks it) and <em>Waiting on others</em> (✓ when
+      actions</em> (<em>→ Week</em> makes one a to-do this week; ✓ asks for a comment, if you like, then <em>✓ Done</em> ticks it) and <em>Waiting on others</em> (✓ when
       it is done). Search finds meetings with
       every word you type, across all series.
       <em>Import .tex…</em> reads your LaTeX logs (<code>\section*{'{'}DD-MM-YY. Title{'}'}</code> and
