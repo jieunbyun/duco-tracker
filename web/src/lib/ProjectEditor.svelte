@@ -4,6 +4,8 @@
   import type { Category, Project } from "./data";
   import { plannedOf } from "./horizon";
   import { LIVE_STATUSES } from "./plan";
+  import { putOnMap, takeOffMap } from "./pathways";
+  import type { Lane } from "./pathways";
   import { fmtHours } from "./data";
 
   type Props = {
@@ -14,8 +16,10 @@
     onsaved: () => void;
     oncancel: () => void;
     hideDelete?: boolean; // one of its milestones is open, with its own Delete: only that one in sight
+    onMap?: boolean; // it has an item of its own on Pathways
+    laneOf?: (categoryId: string) => Lane; // where it goes on the map, if ticked onto it
   };
-  let { project, categories, categoryId, shared = [], onsaved, oncancel, hideDelete = false }: Props = $props();
+  let { project, categories, categoryId, shared = [], onsaved, oncancel, hideDelete = false, onMap = false, laneOf }: Props = $props();
 
   // A local draft, copied once when the editor opens: nothing reaches the
   // database until Save, and a reload behind it does not overwrite typing.
@@ -38,6 +42,8 @@
   let notes = $state(initial?.notes ?? "");
   let folder = $state(initial?.folder_url ?? "");
   let groupProject = $state(initial?.group_project_id ?? "");
+  const wasOnMap = untrack(() => onMap);
+  let pathways = $state(wasOnMap);
   let busy = $state(false);
   let error = $state("");
 
@@ -47,7 +53,12 @@
     busy = true;
     error = "";
     try {
-      await saveProject(project?.id ?? null, {
+      if (pathways !== wasOnMap && !pathways && project
+          && !confirm(`Take “${project.name}” off Pathways? It stays in Planning; only its item on the map goes, with its links and ticks there.`)) {
+        busy = false;
+        return;
+      }
+      const id = await saveProject(project?.id ?? null, {
         name: name.trim(),
         category_id,
         status: ticked || "active",
@@ -60,6 +71,9 @@
         // only sent when there is something to say, so saving works before 0040 is run
         ...(groupProject || initial?.group_project_id ? { group_project_id: groupProject || null } : {}),
       });
+      if (pathways && !wasOnMap && laneOf) {
+        await putOnMap({ id, name: name.trim(), start_on: start_on || null, end_on: end_on || null, folder_url: folder.trim() || null }, laneOf(category_id));
+      } else if (!pathways && wasOnMap) await takeOffMap(id);
       onsaved();
     } catch (e) {
       error = (e as Error).message;
@@ -114,6 +128,11 @@
     {/if}
   </label>
   <label class="check"><input type="checkbox" bind:checked={is_important} /> Important</label>
+  {#if laneOf}
+    <label class="check" title={wasOnMap ? "It has an item on Pathways; untick to take it off the map (it stays here)" : "Put it on Pathways as a project item, linked to this project"}>
+      <input type="checkbox" bind:checked={pathways} /> On Pathways
+    </label>
+  {/if}
   <label class="wide">Notes <textarea rows="3" bind:value={notes}></textarea></label>
   <label class="wide">OneDrive folder (link) <input type="url" bind:value={folder} placeholder="https://…sharepoint.com/…" /></label>
   {#if shared.length || groupProject}

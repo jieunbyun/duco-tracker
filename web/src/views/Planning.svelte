@@ -19,7 +19,7 @@
   import type { GroupProject } from "../lib/group";
   import { failuresHash } from "../lib/failures";
   import BackLink from "../lib/BackLink.svelte";
-  import { loadKeyProjects } from "../lib/pathways";
+  import { loadKeyProjects, loadProjectsOnMap, laneForArea } from "../lib/pathways";
 
   let tax = $state<Taxonomy | null>(null);
   let projects = $state<Project[]>([]);
@@ -30,14 +30,17 @@
   let error = $state("");
   // key work: the projects behind the activities in Pathways' Ambitions table (not hidden there)
   let keyIds = $state<{ projects: Set<string>; shared: Set<string> }>({ projects: new Set(), shared: new Set() });
+  let onMap = $state(new Set<string>()); // projects with an item of their own on Pathways
 
   async function load() {
     try {
-      const [t, p, h, g, gm, k] = await Promise.all([
+      const [t, p, h, g, gm, k, m] = await Promise.all([
         loadTaxonomy(), loadProjects(), loadAllHours(), loadGroupProjects(true).catch(() => [] as GroupProject[]),
         loadSharedMilestones().catch(() => []), loadKeyProjects().catch(() => null),
+        loadProjectsOnMap().catch(() => null),
       ]);
       if (k) keyIds = k;
+      if (m) onMap = m;
       privateShared = new Map(gm.map((m) => [m.id, m.is_private]));
       tax = t;
       projects = p;
@@ -270,6 +273,11 @@
   })).filter((g) => g.taken || !g.binned));
   const sharedTitle = (p: Project) => groupProjects.find((g) => g.id === p.group_project_id)?.title ?? "";
 
+  const laneOf = (categoryId: string) => {
+    const c = tax?.categories.find((x) => x.id === categoryId);
+    return laneForArea(tax?.areas.find((a) => a.id === c?.area_id)?.code);
+  };
+
   async function changed() {
     addingTo = null;
     await load();
@@ -457,6 +465,7 @@
                 <span class="p-name" class:key={isKey(p.id)} title={isKey(p.id) ? "Key work: in Pathways' Ambitions table" : undefined}>
                   {#if p.is_important}<span class="star" title="Important">★</span>{/if}{p.name}<FolderLink url={p.folder_url} />
                   {#if p.group_project_id}<span class="shared" title={`Stands for the shared project “${sharedTitle(p)}”`}>⇄</span>{/if}
+                  {#if onMap.has(p.id)}<span class="shared" title="On Pathways">◆</span>{/if}
                   <span class="chip status-{projectState(p, today())}">{projectState(p, today())}</span>
                 </span>
                 <span class="p-dates muted">{period(p)}</span>
@@ -487,7 +496,8 @@
               {#if expanded === p.id}
                 <div class="p-body" data-unsaved-scope>
                   <ProjectEditor project={p} categories={editorCategories} categoryId={p.category_id} shared={sharedChoices}
-                                 onsaved={changed} oncancel={() => (expanded = null)} hideDelete={!!msOpen[p.id]} />
+                                 onsaved={changed} oncancel={() => (expanded = null)} hideDelete={!!msOpen[p.id]}
+                                 onMap={onMap.has(p.id)} {laneOf} />
                   <Milestones project={p} {actualByMilestone} {privateShared} {target} onchange={load}
                               onediting={(on) => (msOpen[p.id] = on)} />
                 </div>
@@ -507,7 +517,7 @@
             {#if addingTo === c.id}
               <div class="p-body new">
                 <ProjectEditor project={null} categories={editorCategories} categoryId={c.id} shared={sharedChoices}
-                               onsaved={changed} oncancel={() => (addingTo = null)} />
+                               onsaved={changed} oncancel={() => (addingTo = null)} {laneOf} />
               </div>
             {/if}
             {@render projectList(c)}

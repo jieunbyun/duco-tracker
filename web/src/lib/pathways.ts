@@ -247,6 +247,31 @@ export async function saveNode(id: string | null, fields: Partial<PwNodeFields>)
   const row = await check<{ id: string }>(supabase.from("pw_node").insert(fields).select("id").single());
   return row!.id;
 }
+// ---- a Planning project on the map, ticked from Planning ---------------------------------
+/** The Planning projects that have an item of their own on the map (not one for a milestone of theirs). */
+export async function loadProjectsOnMap(): Promise<Set<string>> {
+  const rows = await check<{ project_id: string }[]>(
+    supabase.from("pw_node").select("project_id").not("project_id", "is", null).is("milestone_id", null));
+  return new Set((rows ?? []).map((r) => r.project_id));
+}
+/** The lane a Planning project goes in, by its area: teaching or outreach, else publications. */
+export function laneForArea(areaCode: string | undefined): Lane {
+  return areaCode === "TEA" ? "teaching" : areaCode === "OUT" ? "outreach" : "publications";
+}
+/** Put a Planning project on the map: a project item linked to it, in a new row at the foot of its lane. */
+export async function putOnMap(p: { id: string; name: string; start_on: string | null; end_on: string | null; folder_url?: string | null }, lane: Lane): Promise<void> {
+  const rows = await check<{ lane_row: number }[]>(supabase.from("pw_node").select("lane_row").eq("lane", lane));
+  const row = Math.max(-1, ...(rows ?? []).map((r) => r.lane_row)) + 1;
+  await saveNode(null, {
+    kind: "project", lane, title: p.name, project_id: p.id, start_on: p.start_on, end_on: p.end_on,
+    folder_url: p.folder_url ?? null, lane_row: row,
+  } as Partial<PwNodeFields>);
+}
+/** Take a Planning project's own item off the map (with its links); the project and its milestones' items stay. */
+export async function takeOffMap(projectId: string): Promise<void> {
+  await check(supabase.from("pw_node").delete().eq("project_id", projectId).is("milestone_id", null));
+}
+
 export async function deleteNode(id: string): Promise<void> {
   await check(supabase.from("pw_node").delete().eq("id", id));
 }
