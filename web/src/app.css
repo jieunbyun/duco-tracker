@@ -149,3 +149,4 @@ button:disabled { opacity: 0.55; cursor: default; }
 .chip.status-planned { border-style: dashed; }
 .chip.status-done { background: var(--panel); }
 .chip.status-dropped { text-decoration: line-through; }
+.chip.status-dormant { border-style: dotted; font-style: italic; }

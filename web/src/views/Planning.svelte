@@ -70,6 +70,7 @@
     const p = projects.find((x) => x.milestone.some((m) => m.id === id)) ?? projects.find((x) => x.id === pid);
     if (!p) return;
     if (["done", "dropped"].includes(p.status)) showFinished = true;
+    if (p.status === "dormant") showDormant = true;
     expanded = p.id;
     target = id;
     await tick();
@@ -203,7 +204,30 @@
   let msOpen = $state<Record<string, boolean>>({});
   let addingTo = $state<string | null>(null); // category id
 
-  const visible = $derived(projects.filter((p) => showFinished || !["done", "dropped"].includes(p.status)));
+  // dormant ones (resting, to revisit) are never in their categories' lists: they have their own, below
+  const visible = $derived(projects.filter((p) => p.status !== "dormant" && (showFinished || !["done", "dropped"].includes(p.status))));
+  let showDormant = $state(false);
+  const catIndex = $derived(new Map((tax?.categories ?? []).map((c, i) => [c.id, i])));
+  const dormant = $derived(projects.filter((p) => p.status === "dormant").sort((a, b) => {
+    const ca = tax?.categories.find((c) => c.id === a.category_id), cb = tax?.categories.find((c) => c.id === b.category_id);
+    return (areaIndex.get(ca?.area_id ?? "") ?? 99) - (areaIndex.get(cb?.area_id ?? "") ?? 99)
+      || (catIndex.get(a.category_id) ?? 999) - (catIndex.get(b.category_id) ?? 999) || byPlanningOrder(a, b);
+  }));
+  function whereOf(p: Project): { area: string; areaId: string; category: string } {
+    const c = tax?.categories.find((x) => x.id === p.category_id);
+    return { area: tax?.areas.find((a) => a.id === c?.area_id)?.label ?? "", areaId: c?.area_id ?? "", category: c?.label ?? "" };
+  }
+  async function setDormant(p: Project, on: boolean) {
+    const label = on ? `Made “${p.name}” dormant` : `Woke “${p.name}”`;
+    try {
+      await undoable(label, () => setProjectStatus(p.id, on ? "dormant" : "active"));
+      showFlash(on ? `${label} — listed under Dormant projects` : `${label} — active again`, true);
+    } catch (e) {
+      const msg = (e as Error).message;
+      showFlash(/status_check/.test(msg) ? "Dormant projects need web/db/0088_project_dormant.sql run first, in the Supabase SQL editor." : msg);
+    }
+    await load();
+  }
   const editorCategories = $derived(
     (tax?.categories ?? []).map((c) => ({
       category: c,
@@ -446,6 +470,10 @@
                 </span>
                 <span class="p-flag" class:warn={warn(l)}>{warn(l) ? "⚠ " : ""}{flagText(l, p)}</span>
               </button>
+              {#if p.status !== "done" && p.status !== "dropped"}
+                <button class="p-sleep" title="Make it dormant: resting, not done — listed under Dormant projects to revisit"
+                        aria-label={`Make ${p.name} dormant`} onclick={() => setDormant(p, true)}>☾</button>
+              {/if}
               <input type="checkbox" class="p-done" checked={p.status === "done"}
                      title={p.status === "done" ? "Done — untick to reopen" : "Mark the project done"}
                      aria-label={`${p.name} done`}
@@ -495,6 +523,39 @@
         {/if}
       </div>
     {/each}
+
+    <!-- ================= dormant ================= -->
+    {#if dormant.length}
+      <details class="dormant" bind:open={showDormant}>
+        <summary><h2>☾ Dormant projects ({dormant.length})</h2> <span class="muted">resting, not done: to revisit — they count no hours in the plan</span></summary>
+        {#each dormant as p (p.id)}
+          {@const w = whereOf(p)}
+          <div class="project d-row" id={`pl-${p.id}`} class:open={expanded === p.id} style:--area={areaColor(w.areaId)}>
+            <div class="p-line">
+              <button class="p-row d-main" onclick={() => toggle(p.id)} aria-expanded={expanded === p.id}>
+                <span class="p-name">
+                  {#if p.is_important}<span class="star" title="Important">★</span>{/if}{p.name}<FolderLink url={p.folder_url} />
+                  {#if p.group_project_id}<span class="shared" title={`Stands for the shared project “${sharedTitle(p)}”`}>⇄</span>{/if}
+                </span>
+                <span class="d-where muted">{w.area} · {w.category}</span>
+                <span class="p-dates muted">{period(p)}</span>
+                <span class="p-hours"><strong>{fmtHours(actualByProject.get(p.id) ?? 0)}</strong><span class="muted"> logged</span></span>
+                {#if p.notes}<span class="d-notes muted">{p.notes}</span>{/if}
+              </button>
+              <button class="add wake" onclick={() => setDormant(p, false)} title="Make it active again, back in its category's list">Wake</button>
+            </div>
+            {#if expanded === p.id}
+              <div class="p-body" data-unsaved-scope>
+                <ProjectEditor project={p} categories={editorCategories} categoryId={p.category_id} shared={sharedChoices}
+                               onsaved={changed} oncancel={() => (expanded = null)} hideDelete={!!msOpen[p.id]} />
+                <Milestones project={p} {actualByMilestone} {privateShared} {target} onchange={load}
+                            onediting={(on) => (msOpen[p.id] = on)} />
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </details>
+    {/if}
 
     <!-- ================= categories ================= -->
     <details class="cats">
@@ -697,6 +758,21 @@
   .p-body { padding: 0.4rem 0.6rem 1rem; }
   .p-body.new { background: var(--panel); border-radius: var(--radius); margin: 0.4rem 0; padding-top: 0.8rem; }
 
+  .p-sleep { flex: none; background: none; border: none; padding: 0.45rem 0.2rem 0; color: var(--ink-soft); opacity: 0.35; font-size: 0.9rem; }
+  .project:hover .p-sleep, .p-sleep:focus-visible { opacity: 1; }
+
+  /* ---- dormant ---- */
+  .dormant { margin-top: 2.2rem; }
+  .dormant summary { cursor: pointer; font-family: var(--font-ui); }
+  .dormant summary h2 { display: inline; margin: 0; }
+  .dormant summary .muted { font-size: 0.82rem; margin-left: 0.4rem; }
+  .dormant[open] summary { margin-bottom: 0.6rem; }
+  .d-row { border-left: 3px solid var(--area); margin-top: 0.3rem; }
+  .d-main { grid-template-columns: minmax(10rem, 1.6fr) minmax(8rem, 1fr) 12rem 8.5rem; grid-template-areas: "name where dates hours" "notes notes notes notes"; }
+  .d-where { grid-area: where; font-size: 0.8rem; }
+  .d-notes { grid-area: notes; font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wake { flex: none; margin: 0.45rem 0.4rem 0 0.2rem; }
+
   .other { margin: 1rem 0 0 0.9rem; font-family: var(--font-ui); }
   .other summary { cursor: pointer; font-size: 0.85rem; color: var(--ink-soft); }
 
@@ -716,5 +792,6 @@
       grid-template-areas: "name hours" "meter meter" "dates dates" "flag flag";
       row-gap: 0.3rem;
     }
+    .d-main { grid-template-areas: "name hours" "where where" "dates dates" "notes notes"; }
   }
 </style>
