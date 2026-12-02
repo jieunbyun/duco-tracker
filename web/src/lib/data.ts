@@ -207,7 +207,13 @@ export async function saveProjectOrder(ids: string[], was: Map<string, number | 
     if (was.get(id) !== (i + 1) * 10) await check(supabase.from("project").update({ sort_order: (i + 1) * 10 }).eq("id", id));
   }
 }
+/**
+ * Delete a project from everywhere: its items on Pathways first (they would otherwise stay on
+ * the map, unlinked), then the project, which takes its milestones and their items with it.
+ * Logged time, to-dos and the like stay, without the project.
+ */
 export async function deleteProject(id: string): Promise<void> {
+  await check(supabase.from("pw_node").delete().eq("project_id", id));
   await check(supabase.from("project").delete().eq("id", id));
 }
 export async function saveMilestone(id: string | null, fields: MilestoneFields): Promise<string> {

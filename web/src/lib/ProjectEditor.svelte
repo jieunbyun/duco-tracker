@@ -84,7 +84,7 @@
 
   async function remove() {
     if (!project) return;
-    if (!confirm(`Delete “${project.name}” and its milestones? Logged time stays, without the project.`)) return;
+    if (!confirm(`Delete “${project.name}” and its milestones, from Planning and Pathways? Logged time stays, without the project.`)) return;
     busy = true;
     try {
       await deleteProject(project.id);

@@ -6,7 +6,7 @@
   } from "./pathways";
   import type { PwNode, PwNodeFields, PwLink, PwRevision, NodeKind, Lane, GrantStage } from "./pathways";
   import type { Project } from "./data";
-  import { setProjectDates, saveProject, setMilestoneDates, setProjectName, setMilestoneTitle } from "./data";
+  import { setProjectDates, saveProject, setMilestoneDates, setProjectName, setMilestoneTitle, deleteProject } from "./data";
   import type { Taxonomy } from "./data";
   import type { GroupProject, Member } from "./group";
   import { LIVE_STATUSES } from "./plan";
@@ -200,14 +200,19 @@
   }
 
   async function remove() {
-    // only the item on the map goes (with its links); a Planning project, its milestones and Experiments stay
-    const ask = n0?.project_id
-      ? `Take “${n0?.title}” off the map? It stays in Planning, as it is; only this item and its links on the map go.`
-      : `Delete “${n0?.title}” and its links?`;
+    // a Planning project's item: the project goes from everywhere (Planning, the map, its milestones);
+    // a milestone's item only leaves the map; any other item is deleted with its links
+    const wholeProject = !!n0?.project_id && !n0?.milestone_id;
+    const ask = wholeProject
+      ? `Delete the project “${n0?.title}” and its milestones, from Pathways and Planning? Logged time stays, without the project.`
+      : n0?.project_id
+        ? `Take “${n0?.title}” off the map? The milestone stays in Planning, as it is; only this item and its links on the map go.`
+        : `Delete “${n0?.title}” and its links?`;
     if (!n0 || !confirm(ask)) return;
     busy = true;
     try {
-      await deleteNode(n0.id);
+      if (wholeProject) await deleteProject(n0.project_id!);
+      else await deleteNode(n0.id);
       onsaved();
     } catch (e) {
       error = (e as Error).message;
@@ -420,7 +425,7 @@
     <button class="primary" type="submit" disabled={busy}>{n0 ? "Save" : "Add"}</button>
     <button type="button" onclick={oncancel} disabled={busy}>Cancel</button>
     {#if n0}<button type="button" class="danger push" onclick={remove} disabled={busy}
-                    title={n0.project_id ? "Off the map only: it stays in Planning" : "Delete this item from the map"}>{n0.project_id ? "Take off the map" : "Delete"}</button>{/if}
+                    title={n0.milestone_id ? "Off the map only: the milestone stays in Planning" : n0.project_id ? "Delete the project, from Pathways and Planning" : "Delete this item from the map"}>{n0.milestone_id ? "Take off the map" : n0.project_id ? "Delete project" : "Delete"}</button>{/if}
   </div>
 </form>
 

@@ -1365,7 +1365,7 @@
     {/if}
     {#if sheetTab === "planning" && curProject}
       <div class="sheet-body" data-unsaved-scope>
-        <p class="muted small">Planning's own project, changed here: saving updates the map behind. (To delete the project itself, go to Planning; <em>Take off the map</em>, under <em>On the map</em>, leaves it there.)</p>
+        <p class="muted small">Planning's own project, changed here: saving updates the map behind. (<em>Delete project</em>, under <em>On the map</em>, deletes it from Pathways and Planning both.)</p>
         {#key curProject.id}
           <ProjectEditor project={curProject} categories={editorCategories} categoryId={curProject.category_id} shared={sharedChoices}
                          onsaved={load} oncancel={() => (panel = null)} hideDelete />

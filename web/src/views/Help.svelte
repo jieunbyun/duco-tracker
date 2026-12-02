@@ -213,8 +213,9 @@
       map yet</em> holds your live Planning projects not on it: drag one into a lane, or focus it and press Enter for its area's lane. Type in its box to find a project by name: it shows
       with its open milestones, each of which can go on the map on its own (◆, named and dated by the milestone —
       moving it moves the milestone in Planning; needs <code>0077_pw_milestone.sql</code>). <em>+ From Planning</em> finds
-      them the same way. <em>Take off the map</em>, in an item's editor, takes off just the item: the project or
-      milestone stays in Planning.
+      them the same way. <em>Delete project</em>, in a project's item's editor, deletes the project from
+      Pathways and Planning both (as deleting it in Planning takes it off the map); <em>Take off the map</em>, in a
+      milestone's, takes off just the item: the milestone stays in Planning.
       Mark a project <em>hands-on</em> (✋, in its editor or on its row in the List) when your own research time
       goes into it substantially; it stands out on the map, bolder and shaded.
       Dates on Pathways are months: an item runs from the start of its first month to the end of its last
