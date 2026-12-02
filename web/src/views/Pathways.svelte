@@ -298,6 +298,36 @@
   let drag = $state<Drag | null>(null);
   let mapEl = $state<HTMLDivElement | null>(null);
 
+  // ---- pan: drag the map's background to scroll it sideways (its scroll bar is often off screen) ----
+  let panning = $state(false);
+  function panStart(ev: PointerEvent) {
+    if (ev.button !== 0 || ev.pointerType === "touch") return; // touch scrolls natively
+    const el = ev.currentTarget as HTMLElement;
+    const x0 = ev.clientX, left0 = el.scrollLeft;
+    let moved = false;
+    const move = (e: PointerEvent) => {
+      const dx = e.clientX - x0;
+      if (!moved && Math.abs(dx) < 4) return; // a click stays a click
+      if (!moved) { moved = true; panning = true; el.setPointerCapture(ev.pointerId); }
+      el.scrollLeft = left0 - dx;
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      if (moved) {
+        panning = false;
+        // swallow the click that ends a pan, so it opens nothing
+        const swallow = (c: MouseEvent) => { c.stopPropagation(); c.preventDefault(); };
+        window.addEventListener("click", swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", swallow, true), 0);
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  }
+
   /** A node as it should be drawn: with the drag applied, if it is the one moving. */
   function shown(n: PwNode): PwNode {
     if (drag && drag.mode !== "link" && drag.id === n.id && drag.moved) {
@@ -1064,11 +1094,11 @@
     {#if member}
       <span class="hint">Your items, and the goals and objectives they lead to.</span>
     {:else}
-      <span class="hint">Drag an item to move it in time or across lanes (hold Shift to keep its dates) · drag its right edge to stretch it · drag its ○ onto another item to link them · click to edit · its squares: the ambitions it serves (hollow: through its links)</span>
+      <span class="hint">Drag an item to move it in time or across lanes (hold Shift to keep its dates) · drag its right edge to stretch it · drag its ○ onto another item to link them · click to edit · drag the background to scroll sideways · its squares: the ambitions it serves (hollow: through its links)</span>
     {/if}
   </div>
 
-  <div class="scroller" bind:clientWidth={width}>
+  <div class="scroller" class:panning bind:clientWidth={width} onpointerdown={panStart} role="presentation">
     <div class="map" bind:this={mapEl} style:width={`${mapW}px`} style:height={`${mapH}px`} class:dragging={!!drag}>
       <!-- lanes -->
       {#each layout.bands as b, i (b.key)}
@@ -1354,6 +1384,8 @@
   .scroller { overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper); }
   .map { position: relative; font-family: var(--font-ui); user-select: none; touch-action: pan-y; }
   .map.dragging { cursor: grabbing; }
+  .scroller .map { cursor: grab; }
+  .scroller.panning, .scroller.panning * { cursor: grabbing !important; }
   .lane { position: absolute; left: 0; right: 0; border-top: 1px solid var(--rule); }
   .lane.alt { background: color-mix(in srgb, var(--panel) 55%, transparent); }
   .lane-label { position: absolute; left: 10px; top: 10px; max-width: 92px; font-size: 0.85rem; font-weight: 600; line-height: 1.25; }
