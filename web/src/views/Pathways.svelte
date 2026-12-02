@@ -18,7 +18,6 @@
   } from "../lib/pathways";
   import type { PwNode, PwLink, PwNodeFields, NodeKind, Lane, PwAmbLink } from "../lib/pathways";
   import PwCoverage from "../lib/PwCoverage.svelte";
-  import PwActivities from "../lib/PwActivities.svelte";
   import { today, fmtDay } from "../lib/dates";
   import PwEditor from "../lib/PwEditor.svelte";
   import OutputsMap from "../lib/OutputsMap.svelte";
@@ -933,9 +932,6 @@
     }
   }
 
-  /** A type's rows shown in the Ambitions view, in a new order. */
-  const reorderRows = (_lane: Lane, shownIds: string[]) => orderActivities(shownIds);
-
   /** Leave an activity out of the Ambitions view (it stays everywhere else), or bring it back. */
   async function hideRow(id: string, hidden: boolean) {
     nodes = nodes.map((n) => (n.id === id ? { ...n, cov_hidden: hidden } : n)); // at once
@@ -1038,19 +1034,12 @@
   {#if view === "system"}
     <OutputsMap {outputs} links={outputLinks} titles={outputTitles} members={groupMembers} {me} supervisor={!member} readonly={!!preview.as}
                 publications={publicationOptions} onchanged={load} />
-  {:else if view === "ambitions" && !member}
+  {:else if (view === "ambitions" || view === "activities") && !member}
     {#if error}<p class="error">{error}</p>{/if}
     {#if loading}<p class="muted">Loading…</p>{:else}
       <PwCoverage items={covItems} ambitions={covAmbitions} ticks={ambTicks} via={ambVia} ready={!!ambLinks} readonly={!!preview.as}
                   projectName={(id) => projById.get(id)?.name ?? "a project"}
-                  onopen={openAny} ontick={tick} onadd={openAdding} onnewamb={newAmbition} onreorder={reorderAmbitions} onrows={reorderRows} onhide={hideRow} />
-    {/if}
-  {:else if view === "activities" && !member}
-    {#if error}<p class="error">{error}</p>{/if}
-    {#if loading}<p class="muted">Loading…</p>{:else}
-      <PwActivities items={covItems} readonly={!!preview.as} projectName={(id) => projById.get(id)?.name ?? "a project"}
-                    serves={(id) => { const s = servesOf(id); return { names: s.ids.map(ambTitle).filter(Boolean), via: s.via }; }}
-                    onopen={openAny} onorder={orderActivities} />
+                  onopen={openAny} ontick={tick} onadd={openAdding} onnewamb={newAmbition} onreorder={reorderAmbitions} onrows={orderActivities} onhide={hideRow} flat={view === "activities"} />
     {/if}
   {:else}
   <div class="toolbar">

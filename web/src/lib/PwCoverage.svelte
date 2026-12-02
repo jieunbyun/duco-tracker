@@ -2,6 +2,8 @@
   // Pathways' Ambitions view: every activity once, as a row under its type of work; your ambitions as
   // columns, a tick where an activity serves one. Each type's heading counts what serves each ambition,
   // so a gap (0) stands out, with + to fill it. Filtered to the active ones (or all) and to a period.
+  // As the Activities view (flat), the same table as one list in your order of priority, without the
+  // types' boundaries: a coloured tag on each row says its type.
   import { LANES, NODE_KINDS, staged, fmtMonth, monthStart, monthEnd, addMonths, covSort } from "./pathways";
   import type { PwNode, Lane } from "./pathways";
   import { today } from "./dates";
@@ -20,10 +22,11 @@
     onadd: (lane: Lane, ambitionId: string) => void;
     onnewamb: () => void;
     onreorder: (ids: string[]) => void;
-    onrows: (lane: Lane, ids: string[]) => void; // a type's rows shown, in a new order
+    onrows: (ids: string[]) => void; // rows shown (a type's, or all of them when flat), in a new order
+    flat?: boolean; // one list, not grouped by type of work (the Activities view)
     onhide: (id: string, hidden: boolean) => void; // leave an activity out of this table, or bring it back
   };
-  let { items, ambitions, ticks, via, projectName, ready, readonly = false, onopen, ontick, onadd, onnewamb, onreorder, onrows, onhide }: Props = $props();
+  let { items, ambitions, ticks, via, projectName, ready, readonly = false, flat = false, onopen, ontick, onadd, onnewamb, onreorder, onrows, onhide }: Props = $props();
 
   // ---- the filters, remembered on this computer ----
   const KEY = "pathways.coverage";
@@ -83,6 +86,7 @@
     return t.length ? { ids: t, via: false } : { ids: via.get(n.id) ?? [], via: true };
   }
 
+  type Key = Lane | "all"; // a type of work, or all of them in one list (flat)
   const GROUPS: { lane: Lane; label: string; always: boolean }[] = [
     { lane: "publications", label: LANES.find((l) => l.key === "publications")!.label, always: true },
     { lane: "grants", label: LANES.find((l) => l.key === "grants")!.label, always: true },
@@ -93,11 +97,17 @@
   ];
   const groups = $derived.by(() => {
     const shown = items.filter((n) => (show === "all" || isActive(n)) && inPeriod(n) && (showHidden || !n.cov_hidden));
-    return GROUPS.map((g) => ({
+    if (flat) return [{ lane: "all" as Key, label: "All activities", always: true, rows: shown.sort(covSort) }];
+    return GROUPS.map((g): { lane: Key; label: string; always: boolean; rows: PwNode[] } => ({
       ...g,
       rows: shown.filter((n) => n.lane === g.lane).sort(covSort),
     })).filter((g) => g.always || g.rows.length);
   });
+  const keyOf = (n: PwNode): Key => (flat ? "all" : n.lane);
+  /** The short name of a type of work, for a row's tag in one list. */
+  const TAGS: Record<Lane, string> = {
+    publications: "Publications", grants: "Grants", awards: "Awards", teaching: "Teaching", outreach: "Outreach", goals: "Objectives & gaps",
+  };
   const count = (rows: PwNode[], a: string) => rows.filter((n) => !n.cov_hidden && serves(n).ids.includes(a)).length;
   /** How many the filters would show but you hid. */
   const hiddenCount = $derived(items.filter((n) => n.cov_hidden && (show === "all" || isActive(n)) && inPeriod(n)).length);
@@ -165,7 +175,7 @@
     if (ids.join() !== cols.map((a) => a.id).join()) onreorder(ids);
   }
   // ---- your order of the activities: drag a row's ⠿ (or ↑ ↓ on it), within its type of work ----
-  let rowDrag = $state<{ id: string; lane: Lane; y: number; mids: Map<string, number> } | null>(null);
+  let rowDrag = $state<{ id: string; lane: Key; y: number; mids: Map<string, number> } | null>(null);
   const rowDropAt = $derived.by(() => {
     if (!rowDrag) return null;
     const d = rowDrag;
@@ -177,11 +187,11 @@
     if (ev.button !== 0 || readonly) return;
     ev.preventDefault();
     const mids = new Map<string, number>();
-    for (const el of tableEl?.querySelectorAll<HTMLElement>(`tbody.lane-${n.lane} [data-row]`) ?? []) {
+    for (const el of tableEl?.querySelectorAll<HTMLElement>(`tbody.lane-${keyOf(n)} [data-row]`) ?? []) {
       const r = el.getBoundingClientRect();
       mids.set(el.dataset.row!, r.top + r.height / 2);
     }
-    rowDrag = { id: n.id, lane: n.lane, y: ev.clientY, mids };
+    rowDrag = { id: n.id, lane: keyOf(n), y: ev.clientY, mids };
     window.addEventListener("pointermove", rowMove);
     window.addEventListener("pointerup", rowUp);
     window.addEventListener("pointercancel", rowUp);
@@ -199,16 +209,18 @@
     const was = (groups.find((g) => g.lane === d.lane)?.rows ?? []).map((n) => n.id);
     const ids = was.filter((id) => id !== d.id);
     ids.splice(at.k, 0, d.id);
-    if (ids.join() !== was.join()) onrows(d.lane, ids);
+    if (ids.join() !== was.join()) onrows(ids);
   }
   function rowKey(ev: KeyboardEvent, n: PwNode) {
-    if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
+    const ids = (groups.find((g) => g.lane === keyOf(n))?.rows ?? []).map((x) => x.id);
+    const i = ids.indexOf(n.id);
+    const j = ev.key === "ArrowUp" ? i - 1 : ev.key === "ArrowDown" ? i + 1 : ev.key === "Home" ? 0 : ev.key === "End" ? ids.length - 1 : null;
+    if (j === null) return;
     ev.preventDefault();
-    const ids = (groups.find((g) => g.lane === n.lane)?.rows ?? []).map((x) => x.id);
-    const i = ids.indexOf(n.id), j = i + (ev.key === "ArrowUp" ? -1 : 1);
-    if (j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]];
-    onrows(n.lane, ids);
+    if (j < 0 || j >= ids.length || j === i) return;
+    ids.splice(i, 1);
+    ids.splice(j, 0, n.id);
+    onrows(ids);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-row-grip="${n.id}"]`)?.focus());
   }
   // ---- pan: hold the mouse anywhere in the table and drag to scroll it sideways
@@ -323,23 +335,24 @@
                 {@const k = count(g.rows, a.id)}
                 <td class="g-count" class:gap={!k} class:lit={lit.includes(a.id)} style:--amb={a.colour}>
                   <span title={`${k} ${g.label.toLowerCase()} serving “${a.title}”${periodLabel ? ` ${periodLabel}` : ""}`}>{k}</span>
-                  {#if !readonly}
+                  {#if !readonly && g.lane !== "all"}
                     <button class="plus" title={`Add to ${g.label} for “${a.title}”`} aria-label={`Add to ${g.label} for “${a.title}”`}
-                            onclick={() => onadd(g.lane, a.id)}>+</button>
+                            onclick={() => g.lane !== "all" && onadd(g.lane, a.id)}>+</button>
                   {/if}
                 </td>
               {/each}
             </tr>
             {#each g.rows as n (n.id)}
               {@const sv = serves(n)}
-              <tr class:off={!isActive(n)} class:hidden-row={n.cov_hidden} data-row={n.id} class:lifting={rowDrag?.id === n.id}
+              <tr class:off={!isActive(n)} class:hidden-row={n.cov_hidden} data-row={n.id} class="lane-{n.lane}" class:lifting={rowDrag?.id === n.id}
                   class:drop-above={!!rowDrag && rowDropAt?.before === n.id}
                   class:drop-below={!!rowDrag && rowDropAt?.before === null && rowDropAt?.last === n.id}>
                 <td class="c-name">
                   {#if !readonly && g.rows.length > 1}
                     <span class="grip row-grip" role="button" tabindex="0" data-row-grip={n.id} aria-label={`Move “${n.title}” (drag, or the arrow keys)`}
-                          title="Drag to put these in your order" onpointerdown={(ev) => rowStart(ev, n)} onkeydown={(ev) => rowKey(ev, n)}>⠿</span>
+                          title={flat ? "Drag to put the activities in your order of priority (↑ ↓, Home, End on it work too)" : "Drag to put these in your order"} onpointerdown={(ev) => rowStart(ev, n)} onkeydown={(ev) => rowKey(ev, n)}>⠿</span>
                   {/if}
+                  {#if flat}<span class="cat-tag">{TAGS[n.lane]}</span>{/if}
                   <button class="act" onclick={() => onopen(n.id)} title="Open it at the side">{n.milestone_id ? "◆ " : ""}{n.title}</button>
                   {#if !readonly}
                     <button class="hide" onclick={() => onhide(n.id, !n.cov_hidden)}
@@ -370,7 +383,7 @@
     <p class="hint muted">
       Click a cell to tick or untick it · ☆ on an ambition highlights its column · a hollow square: it serves that ambition through its links (click to tick it) ·
       a <strong>0</strong> in a heading is a gap: <strong>+</strong> adds an activity there, new or from Planning · click a name to open it ·
-      drag an ambition's ⠿ to reorder them, or an activity's ⠿ to reorder it within its type · <em>hide</em> on a row leaves it out, to keep only the key ones · hold the mouse in the table and drag to scroll it sideways{period !== "all" ? " · an activity shows if its dates overlap the period; one without dates always shows" : ""}.
+      drag an ambition's ⠿ to reorder them, or an activity's ⠿ to reorder it {flat ? "(this is your order of priority; the Ambitions view shows each type in it)" : "within its type (its place among them in the Activities view's order)"} · <em>hide</em> on a row leaves it out, to keep only the key ones · hold the mouse in the table and drag to scroll it sideways{period !== "all" ? " · an activity shows if its dates overlap the period; one without dates always shows" : ""}.
     </p>
   {/if}
 </div>
@@ -438,6 +451,18 @@
   .plus { font-size: 0.75rem; line-height: 1; padding: 0.1rem 0.4rem; margin-left: 0.35rem; opacity: 0.35; }
   .g-count.gap .plus, .g-head:hover .plus, .plus:focus-visible { opacity: 1; }
 
+  /* one list (Activities view): each row's type of work as a coloured tag and edge */
+  tr[class*="lane-"] { --lane: var(--lane-goals); }
+  tr.lane-publications { --lane: var(--lane-publications); }
+  tr.lane-grants { --lane: var(--lane-grants); }
+  tr.lane-awards { --lane: var(--lane-awards); }
+  tr.lane-teaching { --lane: var(--lane-teaching); }
+  tr.lane-outreach { --lane: var(--lane-outreach); }
+  .lane-all tr[data-row] td.c-name { box-shadow: inset 4px 0 0 var(--lane), inset -1px 0 0 var(--rule); }
+  .cat-tag {
+    display: inline-block; margin-right: 0.4rem; font-size: 0.68rem; font-weight: 600; padding: 0 0.35rem; white-space: nowrap; vertical-align: 1px;
+    color: var(--lane); background: color-mix(in srgb, var(--lane) 13%, var(--paper)); border: 1px solid color-mix(in srgb, var(--lane) 45%, transparent);
+  }
   .act { background: none; border: none; padding: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
   .act:hover { text-decoration: underline; }
   .c-name { position: relative; padding-left: 1.4rem; }
