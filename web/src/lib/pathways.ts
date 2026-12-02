@@ -1,10 +1,10 @@
-// Pathways: goals, objectives, projects (existing or potential), people and
-// knowledge gaps, laid out in lanes over time and linked across lanes.
+// Pathways: goals, projects (existing or potential), people, grants and awards,
+// laid out in lanes over time and linked across lanes.
 import { supabase } from "./supabase";
 import { check } from "./data";
 
 export const LANES = [
-  { key: "goals", label: "Goals & Objectives" },
+  { key: "goals", label: "Goals" },
   { key: "awards", label: "Awards" },
   { key: "publications", label: "Publications & code/database" },
   { key: "teaching", label: "Teaching" },
@@ -15,13 +15,13 @@ export type Lane = (typeof LANES)[number]["key"];
 
 export const NODE_KINDS = [
   { key: "goal", label: "Goal", lane: "goals" }, // before 0081, a goal serving no other goal was an ambition
-  { key: "objective", label: "Objective", lane: "goals" },
   { key: "project", label: "Project", lane: "publications" },
   { key: "person", label: "Person", lane: "publications" },
-  { key: "gap", label: "Knowledge gap", lane: "goals" },
   { key: "award", label: "Award", lane: "awards" },
   { key: "grant", label: "Grant", lane: "grants" },
 ] as const;
+/** Objectives and knowledge gaps are gone from Pathways (0087): any still in the table are left out. */
+const GONE_KINDS = new Set(["objective", "gap"]);
 /** Grants and awards go through stages: drafting, submitted, awarded or declined. */
 export const staged = (kind: string) => kind === "grant" || kind === "award";
 export type NodeKind = (typeof NODE_KINDS)[number]["key"];
@@ -84,9 +84,12 @@ export async function loadPathways(): Promise<{ nodes: PwNode[]; links: PwLink[]
     supabase.from("user_setting").select("pathway_years").maybeSingle(),
   ]);
   for (const r of [n, l, s]) if (r.error) throw new Error(r.error.message);
+  const nodes = ((n.data ?? []) as unknown as PwNode[]).filter((x) => !GONE_KINDS.has(x.kind))
+    .map((x) => ({ ...x, effort_pm: num(x.effort_pm), cost: num(x.cost), fte: num(x.fte) }));
+  const ids = new Set(nodes.map((x) => x.id));
   return {
-    nodes: ((n.data ?? []) as unknown as PwNode[]).map((x) => ({ ...x, effort_pm: num(x.effort_pm), cost: num(x.cost), fte: num(x.fte) })),
-    links: (l.data ?? []) as PwLink[],
+    nodes,
+    links: ((l.data ?? []) as PwLink[]).filter((x) => ids.has(x.from_id) && ids.has(x.to_id)),
     years: Number(s.data?.pathway_years ?? 5),
   };
 }
@@ -223,11 +226,13 @@ export async function loadMemberMap(as?: string): Promise<{ nodes: PwNode[]; lin
     : [supabase.rpc("member_map"), supabase.rpc("member_map_links")]);
   for (const r of [n, l]) if (r.error) throw new Error(r.error.message);
   const nodes = ((n.data ?? []) as Pick<PwNode, "id" | "kind" | "lane" | "title" | "start_on" | "end_on" | "status" | "grant_stage" | "lane_row">[])
+    .filter((x) => !GONE_KINDS.has(x.kind))
     .map((x) => ({
       ...x, detail: null, potential: false, project_id: null, reading_id: null, effort_pm: null, cost: null, fte: null,
       hands_on: false, group_project_id: null, folder_url: (x as { folder_url?: string | null }).folder_url ?? null, show_milestones: false,
     }) as PwNode);
-  return { nodes, links: (l.data ?? []) as PwLink[] };
+  const ids = new Set(nodes.map((x) => x.id));
+  return { nodes, links: ((l.data ?? []) as PwLink[]).filter((x) => ids.has(x.from_id) && ids.has(x.to_id)) };
 }
 
 export async function saveYears(years: number): Promise<void> {

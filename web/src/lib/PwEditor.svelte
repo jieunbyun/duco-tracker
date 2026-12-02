@@ -8,7 +8,6 @@
   import type { Project } from "./data";
   import { setProjectDates, saveProject, setMilestoneDates, setProjectName, setMilestoneTitle } from "./data";
   import type { Taxonomy } from "./data";
-  import type { Reading } from "./reading";
   import type { GroupProject, Member } from "./group";
   import { LIVE_STATUSES } from "./plan";
   import { fmtDay } from "./dates";
@@ -20,7 +19,6 @@
     nodes: PwNode[];
     links: PwLink[];
     projects: Project[];
-    readings: Reading[];
     groupProjects?: GroupProject[]; // members' shared projects (Members tab)
     members?: Member[]; // the group, to name contributors
     contributors?: string[]; // this item's contributors now
@@ -34,7 +32,7 @@
     oncancel: () => void;
   };
   let {
-    node, draft, nodes, links, projects, readings, groupProjects = [], members = [], contributors = [], tax = null,
+    node, draft, nodes, links, projects, groupProjects = [], members = [], contributors = [], tax = null,
     ambitions = [], served = [], via = [], ambReady = false, goalsServe = false, onsaved, oncancel,
   }: Props = $props();
 
@@ -68,7 +66,6 @@
     status: n0?.status ?? "active",
     potential: n0?.potential ?? d0.potential ?? false,
     project_id: n0?.project_id ?? "",
-    reading_id: n0?.reading_id ?? "",
     start_on: (n0?.start_on ?? d0.start_on ?? "").slice(0, 7), // months, as "YYYY-MM"
     end_on: (n0?.end_on ?? d0.end_on ?? "").slice(0, 7),
     effort_pm: n0?.effort_pm ?? (null as number | null),
@@ -165,7 +162,7 @@
         kind: f.kind, lane: f.lane, title: f.title.trim(), detail: f.detail.trim() || null, status: f.status as PwNode["status"],
         potential: f.kind === "project" ? f.potential : false,
         project_id: plannable ? f.project_id || null : null,
-        reading_id: f.kind === "gap" ? f.reading_id || null : null,
+        reading_id: null,
         start_on: dated ? startOn : null, end_on: dated ? endOn : null,
         effort_pm: f.kind === "project" ? n(f.effort_pm) : null,
         cost: plannable ? n(f.cost) : null,
@@ -345,7 +342,7 @@
       <select bind:value={f.grant_stage}>{#each GRANT_STAGES as s (s)}<option value={s}>{s}</option>{/each}</select>
     </label>
     <label>Amount sought (optional) <input type="number" min="0" step="1000" bind:value={f.cost} /></label>
-    <p class="hint wide">Link it to what it would fund — projects, people, objectives. They read “funding pending” until it is awarded.</p>
+    <p class="hint wide">Link it to what it would fund — projects, people, goals. They read “funding pending” until it is awarded.</p>
   {/if}
   {#if f.kind === "award"}
     <label>Stage
@@ -354,14 +351,6 @@
   {/if}
   {#if f.kind === "person"}
     <label>Share of time (0–1) <input type="number" min="0" max="1" step="0.05" bind:value={f.fte} /></label>
-  {/if}
-  {#if f.kind === "gap"}
-    <label class="wide">Reading on it
-      <select bind:value={f.reading_id}>
-        <option value="">— none —</option>
-        {#each readings as r (r.id)}<option value={r.id}>{r.title}</option>{/each}
-      </select>
-    </label>
   {/if}
   {#if dated}
     <label>{staged(f.kind) ? "Writing from" : f.kind === "goal" ? "From (optional)" : "From"} <input type="month" bind:value={f.start_on} /></label>

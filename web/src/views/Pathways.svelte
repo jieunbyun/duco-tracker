@@ -9,8 +9,6 @@
   import type { Topic, Note as ExpNote } from "../lib/experiments";
   import type { GroupMilestone } from "../lib/group";
   import { LIVE_STATUSES, milestoneDates } from "../lib/plan";
-  import { loadReadings } from "../lib/reading";
-  import type { Reading } from "../lib/reading";
   import {
     LANES, NODE_KINDS, staged, loadPathways, loadMemberMap, loadContributors, saveYears, saveNode, saveLink,
     monthStart, monthEnd, fmtMonth, addMonths, fraction, monthAt, monthsBetween, shiftMonths,
@@ -88,7 +86,6 @@
     view = v;
     try { localStorage.setItem(VIEW_KEY, v); } catch {}
   }
-  let readings = $state<Reading[]>([]);
   let loading = $state(true);
   let error = $state("");
   let showAll = $state(false);
@@ -110,8 +107,8 @@
       return;
     }
     try {
-      const [pw, p, r, t, out, id] = await Promise.all([
-        loadPathways(), loadProjects(), loadReadings().catch(() => [] as Reading[]), loadTaxonomy(),
+      const [pw, p, t, out, id] = await Promise.all([
+        loadPathways(), loadProjects(), loadTaxonomy(),
         loadOutputs(), myId(), // no outputs before 0018 is run
       ]);
       tax = t;
@@ -131,7 +128,6 @@
       links = pw.links.filter((l) => shownIds.has(l.from_id) && shownIds.has(l.to_id)); // nor are the arrows to it
       years = pw.years;
       projects = p;
-      readings = r;
       const goal = arrived?.get("g");
       if (goal && arrived) arrived.delete("g");
       const n = nodes.find((x) => x.id === goal);
@@ -639,7 +635,7 @@
 
   function openEdit(n: PwNode) { panel = { node: n }; sheetTab = "item"; }
 
-  const DEFAULT_MONTHS: Record<NodeKind, number> = { goal: 0, objective: 12, project: 12, person: 3 * 12, gap: 6, grant: 3, award: 3 };
+  const DEFAULT_MONTHS: Record<NodeKind, number> = { goal: 0, project: 12, person: 3 * 12, grant: 3, award: 3 };
   /** Whether a row in a lane is free over a span (goals: in the goals column), but for `except`. */
   function rowFree(lane: Lane, kind: NodeKind, s: string, e: string, row: number, except?: string, also: PwNode[] = []): boolean {
     return ![...mapNodes, ...also].some((n) => n.id !== except && n.lane === lane && (kind === "goal") === inColumn(n)
@@ -947,7 +943,7 @@
 
   // ---- + in the Ambitions view: something new, from Planning, or already on Pathways, for an ambition ----
   const LANE_KIND: Record<Lane, NodeKind> = {
-    goals: "objective", awards: "award", publications: "project", teaching: "project", outreach: "project", grants: "grant",
+    goals: "goal", awards: "award", publications: "project", teaching: "project", outreach: "project", grants: "grant",
   };
   let addFind = $state("");
   function openAdding(lane: Lane, amb: string) {
@@ -1133,7 +1129,7 @@
   {:else}
   <div class="legend muted" aria-hidden="true">
     {#if member}
-      <span class="hint">Your items, and the goals and objectives they lead to.</span>
+      <span class="hint">Your items, and the goals they lead to.</span>
     {:else}
       <span class="hint">Drag an item to move it in time or across lanes (hold Shift to keep its dates) · drag its right edge to stretch it · drag its ○ onto another item to link them · click to edit · drag the background to scroll sideways · its squares: the ambitions it serves (hollow: through its links)</span>
     {/if}
@@ -1183,7 +1179,7 @@
              style:left={`${b.x}px`} style:top={`${b.y}px`} style:width={`${b.w}px`} style:height={`${NODE_H}px`}
              onpointerdown={(ev) => begin(ev, n, "move")}
              onkeydown={(ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openEdit(n); } }}>
-          <span class="n-title">{n.kind === "goal" ? "◎ " : n.kind === "gap" ? "? " : n.milestone_id ? "◆ " : ""}{#if n.kind === "project" && n.hands_on}<span class="hand" title="Hands-on">✋</span>{/if}{n.title}<FolderLink url={n.folder_url} /></span>
+          <span class="n-title">{n.kind === "goal" ? "◎ " : n.milestone_id ? "◆ " : ""}{#if n.kind === "project" && n.hands_on}<span class="hand" title="Hands-on">✋</span>{/if}{n.title}<FolderLink url={n.folder_url} /></span>
           <span class="n-sub">{n.status !== "active" ? `${n.status} · ` : ""}{sub(n)}</span>
           {#if !member}
             {@const sv = servesOf(n.id)}
@@ -1252,8 +1248,6 @@
       <button class="primary" onclick={() => openNew(LANE_KIND[ad.lane], ad.lane, ad.amb)}>+ New {kindLabel(LANE_KIND[ad.lane]).toLowerCase()}…</button>
       {#if ad.lane === "publications"}
         <button onclick={() => openNew("person", ad.lane, ad.amb)}>+ New person…</button>
-      {:else if ad.lane === "goals"}
-        <button onclick={() => openNew("gap", ad.lane, ad.amb)}>+ New knowledge gap…</button>
       {/if}
     </div>
     <input class="imp-find" type="search" bind:value={addFind} placeholder="Find a Planning project, milestone or item by name…" aria-label="Find by name" />
@@ -1377,7 +1371,7 @@
       </div>
     {:else}
     {#key panel}
-      <PwEditor node={panel.node} draft={panel.draft} {nodes} {links} {projects} {readings} {groupProjects} {tax} members={groupMembers}
+      <PwEditor node={panel.node} draft={panel.draft} {nodes} {links} {projects} {groupProjects} {tax} members={groupMembers}
         ambitions={allAmbs.filter((a) => a.active || (panel && "node" in panel && !!panel.node
           && (a.id === panel.node.ambition_id || servesOf(panel.node.id).ids.includes(a.id)))).map((a) => ({ id: a.id, title: a.title }))}
         goalsServe={themed}
@@ -1491,7 +1485,6 @@
   .amb-marks { position: absolute; top: -4px; right: 12px; display: flex; gap: 2px; pointer-events: auto; }
   .amb-marks i { width: 8px; height: 8px; background: var(--amb); box-shadow: 0 0 0 1.5px var(--paper); }
   .amb-marks.via i { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--amb), 0 0 0 1.5px var(--paper); }
-  .node.kind-objective { background: color-mix(in srgb, var(--panel) 70%, var(--paper)); border-width: 2px; border-left-width: 6px; }
   .node.potential { border-style: dashed; border-left-style: dashed; background: transparent; }
   .node.kind-gap { border-style: dotted; border-left-style: solid; }
   .node.open-end { border-right-style: dashed; }

@@ -15,13 +15,13 @@
   let { shown, all, links, sub, onedit, onadd, onchanged }: Props = $props();
 
   const KIND_ORDER = NODE_KINDS.map((k) => k.key) as string[];
-  const ICON: Record<string, string> = { goal: "◎", objective: "◆", project: "▭", person: "●", gap: "?", grant: "✎", award: "★" };
+  const ICON: Record<string, string> = { goal: "◎", project: "▭", person: "●", grant: "✎", award: "★" };
   const kindLabel = (k: string) => NODE_KINDS.find((x) => x.key === k)?.label ?? k;
   const byId = $derived(new Map(all.map((n) => [n.id, n])));
   const titleOf = (id: string) => byId.get(id)?.title ?? "?";
 
   const PLURAL: Record<string, string> = {
-    goal: "Goals", objective: "Objectives", project: "Projects", person: "People", gap: "Knowledge gaps", grant: "Grants", award: "Awards",
+    goal: "Goals", project: "Projects", person: "People", grant: "Grants", award: "Awards",
   };
 
   // Order by start or end date, read the way the map draws them: an item with

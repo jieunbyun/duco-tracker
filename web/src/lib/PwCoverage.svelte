@@ -93,7 +93,7 @@
     { lane: "awards", label: LANES.find((l) => l.key === "awards")!.label, always: true },
     { lane: "teaching", label: LANES.find((l) => l.key === "teaching")!.label, always: true },
     { lane: "outreach", label: LANES.find((l) => l.key === "outreach")!.label, always: false },
-    { lane: "goals", label: "Objectives & knowledge gaps", always: false },
+    { lane: "goals", label: "Goals", always: false },
   ];
   const groups = $derived.by(() => {
     const shown = items.filter((n) => (show === "all" || isActive(n)) && inPeriod(n) && (showHidden || !n.cov_hidden));
@@ -106,7 +106,7 @@
   const keyOf = (n: PwNode): Key => (flat ? "all" : n.lane);
   /** The short name of a type of work, for a row's tag in one list. */
   const TAGS: Record<Lane, string> = {
-    publications: "Publications", grants: "Grants", awards: "Awards", teaching: "Teaching", outreach: "Outreach", goals: "Objectives & gaps",
+    publications: "Publications", grants: "Grants", awards: "Awards", teaching: "Teaching", outreach: "Outreach", goals: "Goals",
   };
   const count = (rows: PwNode[], a: string) => rows.filter((n) => !n.cov_hidden && serves(n).ids.includes(a)).length;
   /** How many the filters would show but you hid. */
@@ -127,7 +127,7 @@
   }
   function note(n: PwNode): string {
     if (n.milestone_id && n.project_id) return `milestone of ${projectName(n.project_id)}`;
-    if (n.kind === "person" || n.kind === "gap" || n.kind === "objective" || n.kind === "goal") {
+    if (n.kind === "person" || n.kind === "goal") {
       return NODE_KINDS.find((k) => k.key === n.kind)?.label.toLowerCase() ?? "";
     }
     return n.kind === "project" && n.hands_on ? "hands-on" : "";

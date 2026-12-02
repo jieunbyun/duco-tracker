@@ -167,12 +167,11 @@
 
     <dt>Pathways</dt>
     <dd>
-      Four views: <em>Ambitions</em>, <em>Map</em>, <em>List</em> and <em>Outputs</em>. The <em>Map</em> shows where your work is heading: rows for Goals &amp; Objectives, Awards, Publications &amp; code/database, Teaching, Outreach and Grant
+      Four views: <em>Ambitions</em>, <em>Map</em>, <em>List</em> and <em>Outputs</em>. The <em>Map</em> shows where your work is heading: rows for Goals, Awards, Publications &amp; code/database, Teaching, Outreach and Grant
       Writing, time running
-      from now to a horizon you choose (3–20 years), and long-term goals on the right. Add goals, near-term
-      objectives, projects (linked to a Planning project — + From Planning brings several at once, each into its
+      from now to a horizon you choose (3–20 years), and long-term goals on the right. Add goals, projects (linked to a Planning project — + From Planning brings several at once, each into its
       area's lane with its dates — or potential, dashed, with person-months and cost),
-      people (with their strengths and share of time) and knowledge gaps (linked to Reading). Drag an item to move
+      people (with their strengths and share of time), grants and awards. Drag an item to move
       it in time or across lanes, drag its right edge to stretch it, drag its ○ onto another item to link them (an
       arrow from one to the other), and click it to edit. A goal without dates sits in the goals column; give it dates (or drag it onto the timeline) and it sits
       in its lane over that span — drag it back to the column to clear them. Rewording a goal keeps its earlier
@@ -182,7 +181,7 @@
       <em>Valid again</em>. A new project (or grant) can also be created in Planning from here: choose “+ Create it in Planning too” and a category. Linking an item to a Planning project takes its name and dates, and can show its milestones (◆ at their due dates, read from Planning). An item linked to a Planning project shows that project's name and dates, and
       moving it on the map moves the project too.
       <em>Ambitions</em> (the first view): your few big ones, as columns, and every activity once, as a row under its
-      type of work (Publications, Grant Writing, Awards, Teaching, then Outreach and objectives when there are any).
+      type of work (Publications, Grant Writing, Awards, Teaching, then Outreach and goals when there are any).
       Your ambitions are the subtopics of one theme in Experiments (“Innovation ambitions” to begin with: its title is
       yours to change as the theme moves on, and it cannot be deleted). Add one with <em>+ Ambition</em>; click its
       name to open it at the side: rename it, mark it ☾ dormant when it rests for now or ⊘ outdated when it is done or let go (either way it shows, greyed, under
