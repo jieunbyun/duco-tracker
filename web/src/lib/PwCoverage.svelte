@@ -29,7 +29,7 @@
   const KEY = "pathways.coverage";
   type Show = "active" | "all";
   type Period = "year" | "12m" | "custom" | "all";
-  function saved(): { show: Show; period: Period; from: string; to: string; hidden: boolean } {
+  function saved(): { show: Show; period: Period; from: string; to: string; hidden: boolean; lit: string[] } {
     try {
       const v = JSON.parse(localStorage.getItem(KEY) ?? "{}");
       return {
@@ -37,9 +37,10 @@
         period: ["year", "12m", "custom", "all"].includes(v.period) ? v.period : "all",
         from: typeof v.from === "string" ? v.from : "", to: typeof v.to === "string" ? v.to : "",
         hidden: v.hidden === true,
+        lit: Array.isArray(v.lit) ? v.lit.filter((x: unknown) => typeof x === "string") : [],
       };
     } catch {
-      return { show: "active", period: "all", from: "", to: "", hidden: false };
+      return { show: "active", period: "all", from: "", to: "", hidden: false, lit: [] };
     }
   }
   const s0 = saved();
@@ -48,8 +49,10 @@
   let from = $state(s0.from); // "YYYY-MM"
   let to = $state(s0.to);
   let showHidden = $state(s0.hidden); // the activities you hid, shown faded to bring back
+  let lit = $state<string[]>(s0.lit); // the ambitions you highlighted (☆): their columns in colour, the rest grey
+  const toggleLit = (id: string) => (lit = lit.includes(id) ? lit.filter((x) => x !== id) : [...lit, id]);
   $effect(() => {
-    const v = JSON.stringify({ show, period, from, to, hidden: showHidden });
+    const v = JSON.stringify({ show, period, from, to, hidden: showHidden, lit });
     try { localStorage.setItem(KEY, v); } catch {}
   });
 
@@ -72,7 +75,8 @@
     return (s ?? e!) <= range[1] && (e ?? "9999-12-31") >= range[0];
   }
 
-  const cols = $derived(ambitions.filter((a) => show === "all" || a.active));
+  const cols = $derived(ambitions.filter((a) => show === "all" || a.active)
+    .map((a) => (lit.includes(a.id) ? { ...a, colour: "var(--accent)" } : a)));
   /** The ambitions it serves: ticked, or (none ticked) where its links lead. */
   function serves(n: PwNode): { ids: string[]; via: boolean } {
     const t = ticks.get(n.id) ?? [];
@@ -293,13 +297,17 @@
             {#each cols as a (a.id)}
               <th class="c-amb" scope="col" data-amb-col={a.id} style:--amb={a.colour} class:lifting={colDrag?.id === a.id}
                   class:drop-before={!!colDrag && dropAt?.before === a.id} class:drop-after={!!colDrag && dropAt?.before === null && dropAt?.last === a.id}
-                  class:retired={!a.active}>
+                  class:retired={!a.active} class:lit={lit.includes(a.id)}>
                 <div class="amb-h">
                   {#if !readonly && cols.length > 1}
                     <span class="grip" role="button" tabindex="0" data-col-grip={a.id} aria-label={`Move “${a.title}” (drag, or the arrow keys)`}
                           title="Drag to put the ambitions in your order" onpointerdown={(ev) => colStart(ev, a.id)} onkeydown={(ev) => colKey(ev, a.id)}>⠿</span>
                   {/if}
                   <button class="amb-name" title={`${a.title}${a.detail ? `\n${a.detail}` : ""}\nClick to change it`} onclick={() => onopen(a.id)}>{a.title}</button>
+                  <button class="star" class:on={lit.includes(a.id)} aria-pressed={lit.includes(a.id)}
+                          aria-label={lit.includes(a.id) ? `Stop highlighting “${a.title}”` : `Highlight “${a.title}”`}
+                          title={lit.includes(a.id) ? "Highlighted: click to make it grey again" : "Highlight this ambition's column"}
+                          onclick={() => toggleLit(a.id)}>{lit.includes(a.id) ? "★" : "☆"}</button>
                 </div>
                 {#if a.detail}<span class="amb-detail">{a.detail}</span>{/if}
               </th>
@@ -312,7 +320,7 @@
               <th scope="rowgroup" colspan="3">{g.label} <span class="muted">{g.rows.length}</span></th>
               {#each cols as a (a.id)}
                 {@const k = count(g.rows, a.id)}
-                <td class="g-count" class:gap={!k} style:--amb={a.colour}>
+                <td class="g-count" class:gap={!k} class:lit={lit.includes(a.id)} style:--amb={a.colour}>
                   <span title={`${k} ${g.label.toLowerCase()} serving “${a.title}”${periodLabel ? ` ${periodLabel}` : ""}`}>{k}</span>
                   {#if !readonly}
                     <button class="plus" title={`Add to ${g.label} for “${a.title}”`} aria-label={`Add to ${g.label} for “${a.title}”`}
@@ -343,7 +351,7 @@
                 <td class="c-stage">{stage(n)}</td>
                 {#each cols as a (a.id)}
                   {@const on = sv.ids.includes(a.id)}
-                  <td class="c-tick">
+                  <td class="c-tick" class:lit={lit.includes(a.id)} style:--amb={a.colour}>
                     <button class="tick" class:on={on && !sv.via} class:via={on && sv.via} style:--amb={a.colour}
                             aria-pressed={on && !sv.via} disabled={readonly}
                             aria-label={`${n.title} serves ${a.title}`} title={tickTitle(n, a, on, sv.via)}
@@ -359,7 +367,7 @@
       </table>
     </div>
     <p class="hint muted">
-      Click a cell to tick or untick it · a hollow square: it serves that ambition through its links (click to tick it) ·
+      Click a cell to tick or untick it · ☆ on an ambition highlights its column · a hollow square: it serves that ambition through its links (click to tick it) ·
       a <strong>0</strong> in a heading is a gap: <strong>+</strong> adds an activity there, new or from Planning · click a name to open it ·
       drag an ambition's ⠿ to reorder them, or an activity's ⠿ to reorder it within its type · <em>hide</em> on a row leaves it out, to keep only the key ones · hold the mouse in the table and drag to scroll it sideways{period !== "all" ? " · an activity shows if its dates overlap the period; one without dates always shows" : ""}.
     </p>
@@ -406,6 +414,11 @@
     display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
     font-weight: 400; font-size: 0.72rem; color: var(--ink-soft); margin-top: 0.15rem;
   }
+  .star { background: none; border: none; padding: 0 0.1rem; font-size: 0.85rem; line-height: 1; color: var(--ink-soft); cursor: pointer; opacity: 0.5; }
+  .star:hover, .star:focus-visible, .star.on { opacity: 1; }
+  .star.on { color: var(--accent); }
+  thead .c-amb.lit { border-top-width: 5px; background: color-mix(in srgb, var(--amb) 18%, var(--panel)); }
+  td.c-tick.lit, td.g-count.lit { background: color-mix(in srgb, var(--amb) 7%, transparent); }
   .grip { cursor: grab; color: var(--ink-soft); user-select: none; touch-action: none; font-weight: 400; }
   .grip:focus-visible { outline: 2px solid var(--accent); }
 
