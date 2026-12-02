@@ -58,11 +58,13 @@
   }
 
   // ---- plan vs actual ----------------------------------------------------
-  // Targets accrue day by day: a seventh of the week's planned hours (the
-  // area's weekly time plus email, as set in Planning) for every day, so a
-  // whole week's target is exactly what was planned for it. Each day takes the
-  // target in force on it, so a change applies from its own date. A period that
-  // runs into the future is judged on the days already lived.
+  // Targets accrue day by day: each day takes weeks_per_year / 365 of the
+  // week's planned hours (the area's weekly time plus email, as set in
+  // Planning), so a year's target is the weekly hours × working weeks, as in
+  // Planning, with the weeks off spread evenly over the year rather than marked.
+  // Each day takes the target in force on it, so a change applies from its own
+  // date. A period that runs into the future is judged on the days already lived.
+  const perDay = $derived((tax?.weeksPerYear ?? 52) / 365); // the share of a weekly target that falls on each day
   const elapsed = $derived.by(() => {
     const end = range.to < today() ? range.to : today();
     return end < range.from ? 0 : daysIn({ from: range.from, to: end });
@@ -87,8 +89,8 @@
       for (let d = range.from; d <= targetUntil; d = addDays(d, 1)) {
         const t = targetOn(tax!.targets, a.id, d);
         if (!t) continue;
-        target += (t.weekly_hours + t.email_weekly_hours) / 7;
-        emailTarget += t.email_weekly_hours / 7;
+        target += (t.weekly_hours + t.email_weekly_hours) * perDay;
+        emailTarget += t.email_weekly_hours * perDay;
       }
       const rows = shared.filter((e) => e.area_id === a.id);
       const actual = rows.reduce((s, e) => s + e.hours, 0);
@@ -114,11 +116,13 @@
     const logged = entries.reduce((s, e) => s + e.hours, 0);
     const core = entries.filter((e) => e.is_core).reduce((s, e) => s + e.hours, 0);
     const target = plan.reduce((s, p) => s + p.target, 0);
-    return { logged, core, target, perWeek: elapsed ? (logged / elapsed) * 7 : 0, corePerWeek: elapsed ? (core / elapsed) * 7 : 0 };
+    // Averages are per working week, so they compare straight with a weekly target.
+    const weeks = elapsed * perDay;
+    return { logged, core, target, perWeek: weeks ? logged / weeks : 0, corePerWeek: weeks ? core / weeks : 0 };
   });
 
-  // ---- core hours: against a weekly target, spread over every day of the week ----
-  const coreTarget = $derived(coreWeekly ? (coreWeekly / 7) * targetDays : 0);
+  // ---- core hours: against a weekly target, spread over every day like the area targets ----
+  const coreTarget = $derived(coreWeekly ? coreWeekly * perDay * targetDays : 0);
   /** Each week of the period: core hours, and the target for its days (so far, or all of them). */
   const coreWeeks = $derived.by(() => {
     const out: { start: string; label: string; hours: number; target: number; partial: boolean }[] = [];
@@ -129,7 +133,7 @@
       const to = we > targetUntil ? targetUntil : we;
       const days = daysIn({ from, to });
       const hours = entries.filter((e) => e.is_core && e.entry_date >= from && e.entry_date <= to).reduce((s, e) => s + e.hours, 0);
-      out.push({ start: ws, label: fmtDay(ws), hours, target: coreWeekly ? (coreWeekly / 7) * days : 0, partial: days < 7 });
+      out.push({ start: ws, label: fmtDay(ws), hours, target: coreWeekly ? coreWeekly * perDay * days : 0, partial: days < 7 });
     }
     return out;
   });
@@ -277,7 +281,7 @@
       <div class="kpi">
         <span class="kpi-label">Weekly average</span>
         <span class="kpi-value">{fmtHours(totals.perWeek)}</span>
-        <span class="kpi-sub">per week, over days elapsed</span>
+        <span class="kpi-sub">per working week ({tax.weeksPerYear} a year), over days elapsed</span>
       </div>
       <div class="kpi">
         <span class="kpi-label">Core</span>
@@ -291,7 +295,7 @@
     <!-- Core hours -->
     <h2>Core hours</h2>
     {#if coreWeekly}
-      <p class="muted note">Hours flagged core, against {fmtHours(coreWeekly)} a week spread over every day. Each bar is a week; the tick is its target{basis === "full" ? "" : " (a part week's, for the days so far)"}.</p>
+      <p class="muted note">Hours flagged core, against {fmtHours(coreWeekly)} a working week, {tax.weeksPerYear} a year, spread over every day. Each bar is a week; the tick is its target{basis === "full" ? "" : " (a part week's, for the days so far)"}.</p>
       <div class="plan">
         <div class="plan-row" title={`Core: ${fmtHours(totals.core)} logged, target ${fmtHours(coreTarget)}`}>
           <span class="name">Core</span>
@@ -303,11 +307,11 @@
             <strong>{fmtHours(totals.core)}</strong> of {fmtHours(coreTarget)}
             <span class="muted">· {pct(totals.core, coreTarget)}</span>
           </span>
-          <span class="email muted">{fmtHours(totals.corePerWeek)} a week on average</span>
+          <span class="email muted">{fmtHours(totals.corePerWeek)} a working week on average</span>
         </div>
       </div>
     {:else}
-      <p class="muted note">{fmtHours(totals.core)} flagged core in this period, {fmtHours(totals.corePerWeek)} a week. Set a weekly core target under Planning › Edit targets and settings to track it here.</p>
+      <p class="muted note">{fmtHours(totals.core)} flagged core in this period, {fmtHours(totals.corePerWeek)} a working week. Set a weekly core target under Planning › Edit targets and settings to track it here.</p>
     {/if}
     {#if coreWeeks.length > 1}
       <div class="weeks" role="img" aria-label="Core hours per week">

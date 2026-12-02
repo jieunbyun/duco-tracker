@@ -481,11 +481,12 @@
   <dl>
     <dt>Targets</dt>
     <dd>
-      Each area has weekly hours for its own work and for email. In the Time tab a period's target is those planned
-      hours, a seventh of a week's for each day, so a whole week's target is exactly its planned hours (email
-      included), and a period still under way is judged only on the days so far. Changing a target applies from a
-      chosen date, so earlier periods keep the target they had. The year's total in Planning uses
-      {#if tax}{tax.weeksPerYear}{:else}your{/if} working weeks a year.
+      Each area has weekly hours for its own work and for email. Both Planning and the Time tab count
+      {#if tax}{tax.weeksPerYear}{:else}your{/if} working weeks a year. In the Time tab a period's target is those
+      planned hours (email included) shared over every day, with the weeks off spread evenly across the year, so a
+      year's target matches Planning's and a single week's comes a little under its planned hours. Weekly averages
+      are per working week, to compare straight with the targets. A period still under way is judged only on the
+      days so far. Changing a target applies from a chosen date, so earlier periods keep the target they had.
     </dd>
 
     <dt>Email</dt>
