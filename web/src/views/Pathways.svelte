@@ -301,7 +301,7 @@
   // ---- pan: drag the map's background to scroll it sideways (its scroll bar is often off screen) ----
   let panning = $state(false);
   function panStart(ev: PointerEvent) {
-    if (ev.button !== 0 || ev.pointerType === "touch") return; // touch scrolls natively
+    if (ev.button !== 0) return;
     const el = ev.currentTarget as HTMLElement;
     const x0 = ev.clientX, left0 = el.scrollLeft;
     let moved = false;
