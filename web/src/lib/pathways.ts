@@ -55,7 +55,7 @@ export type PwNode = {
   milestone_id?: string | null; // one milestone of its Planning project, rather than the whole project (0077)
   ambition_order?: number | null; // an ambition's place among them, once dragged (0078)
   ambition_topic_id?: string | null; // an old ambition, copied into Experiments as this subtopic (0081): no longer shown
-  cov_order?: number | null; // its place among its type's rows in the Ambitions view, once dragged (0085)
+  cov_order?: number | null; // its place in your order of the activities (Activities view; each type in it on Ambitions), once dragged (0085)
   cov_hidden?: boolean; // left out of the Ambitions view, to show only the key ones (0086)
 };
 export type PwNodeFields = Omit<PwNode, "id">;
@@ -91,7 +91,7 @@ export async function loadPathways(): Promise<{ nodes: PwNode[]; links: PwLink[]
   };
 }
 
-/** The Ambitions view's order of a type's rows: as dragged (0085), then the rest by date and title. */
+/** Your order of the activities, across every type (Activities view) and within each (Ambitions view): as dragged (0085), then by date and title. */
 export function covSort(a: PwNode, b: PwNode): number {
   const o = (n: PwNode) => n.cov_order ?? Number.MAX_SAFE_INTEGER;
   const d = (n: PwNode) => n.start_on ?? n.end_on ?? "9999-99";

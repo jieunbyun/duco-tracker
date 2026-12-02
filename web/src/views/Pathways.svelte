@@ -18,6 +18,7 @@
   } from "../lib/pathways";
   import type { PwNode, PwLink, PwNodeFields, NodeKind, Lane, PwAmbLink } from "../lib/pathways";
   import PwCoverage from "../lib/PwCoverage.svelte";
+  import PwActivities from "../lib/PwActivities.svelte";
   import { today, fmtDay } from "../lib/dates";
   import PwEditor from "../lib/PwEditor.svelte";
   import OutputsMap from "../lib/OutputsMap.svelte";
@@ -72,15 +73,15 @@
     [expTopics, expNotes, expLinks, themed] = [e.topics, e.notes, l, e.themed];
   }
 
-  // four views of the same pathways: the ambitions and what serves each, the map, a list for entering
-  // and linking, and the information system
-  type View = "ambitions" | "map" | "list" | "system";
+  // five views of the same pathways: the ambitions and what serves each, the activities in your order
+  // of priority, the map, a list for entering and linking, and the information system
+  type View = "ambitions" | "activities" | "map" | "list" | "system";
   const VIEW_KEY = "pathways.view";
   function savedView(): View {
     if (member) return "map";
     try {
       const v = localStorage.getItem(VIEW_KEY);
-      return v === "system" || v === "list" || v === "map" ? v : "ambitions";
+      return v === "system" || v === "list" || v === "map" || v === "activities" ? v : "ambitions";
     } catch { return "ambitions"; }
   }
   let view = $state<View>(savedView());
@@ -909,18 +910,20 @@
     }
   }
 
-  // ---- your order of the activities: drag a row's ⠿ in the Ambitions view, within its type ----
-  /** A type's rows shown, in a new order; those hidden (by the filters) keep their places. */
-  async function reorderRows(lane: Lane, shownIds: string[]) {
+  // ---- your order of the activities: one order of priority across every type (cov_order), set in the
+  // Activities view; the Ambitions view lists each type's rows in it, and dragging there moves a type's
+  // rows only among their own places in it ----
+  /** Some activities in a new order: they take the places they held among all of them; the rest stay put. */
+  async function orderActivities(shownIds: string[]) {
     const moved = new Set(shownIds);
     let k = 0;
-    const all = covItems.filter((n) => n.lane === lane).sort(covSort).map((n) => (moved.has(n.id) ? shownIds[k++] : n.id));
+    const all = [...covItems].sort(covSort).map((n) => (moved.has(n.id) ? shownIds[k++] : n.id));
     const was = new Map(nodes.map((n) => [n.id, n.cov_order]));
     const place = new Map(all.map((id, i) => [id, (i + 1) * 10]));
     nodes = nodes.map((n) => (place.has(n.id) ? { ...n, cov_order: place.get(n.id)! } : n)); // at once
     try {
       await undoable("Reordered the activities", async () => {
-        for (const [id, o] of place) if (was.get(id) !== o) await saveNode(id, { cov_order: o });
+        await Promise.all([...place].filter(([id, o]) => was.get(id) !== o).map(([id, o]) => saveNode(id, { cov_order: o })));
       });
       await load();
     } catch (e) {
@@ -929,6 +932,9 @@
       error = sqlHint(msg);
     }
   }
+
+  /** A type's rows shown in the Ambitions view, in a new order. */
+  const reorderRows = (_lane: Lane, shownIds: string[]) => orderActivities(shownIds);
 
   /** Leave an activity out of the Ambitions view (it stays everywhere else), or bring it back. */
   async function hideRow(id: string, hidden: boolean) {
@@ -1020,6 +1026,7 @@
   <div class="views" role="tablist" aria-label="Pathways view">
     {#if !member}
       <button role="tab" aria-selected={view === "ambitions"} class:on={view === "ambitions"} onclick={() => setView("ambitions")}>Ambitions</button>
+      <button role="tab" aria-selected={view === "activities"} class:on={view === "activities"} onclick={() => setView("activities")}>Activities</button>
     {/if}
     <button role="tab" aria-selected={view === "map"} class:on={view === "map"} onclick={() => setView("map")}>Map</button>
     {#if !member}
@@ -1037,6 +1044,13 @@
       <PwCoverage items={covItems} ambitions={covAmbitions} ticks={ambTicks} via={ambVia} ready={!!ambLinks} readonly={!!preview.as}
                   projectName={(id) => projById.get(id)?.name ?? "a project"}
                   onopen={openAny} ontick={tick} onadd={openAdding} onnewamb={newAmbition} onreorder={reorderAmbitions} onrows={reorderRows} onhide={hideRow} />
+    {/if}
+  {:else if view === "activities" && !member}
+    {#if error}<p class="error">{error}</p>{/if}
+    {#if loading}<p class="muted">Loading…</p>{:else}
+      <PwActivities items={covItems} readonly={!!preview.as} projectName={(id) => projById.get(id)?.name ?? "a project"}
+                    serves={(id) => { const s = servesOf(id); return { names: s.ids.map(ambTitle).filter(Boolean), via: s.via }; }}
+                    onopen={openAny} onorder={orderActivities} />
     {/if}
   {:else}
   <div class="toolbar">
