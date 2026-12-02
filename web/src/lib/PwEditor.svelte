@@ -60,7 +60,7 @@
   const d0 = untrack(() => draft) ?? {};
   let f = $state({
     kind: (n0?.kind ?? d0.kind ?? "project") as NodeKind,
-    lane: (n0?.lane ?? d0.lane ?? "goals") as Lane,
+    lane: (n0?.lane ?? d0.lane ?? "publications") as Lane,
     title: n0?.title ?? "",
     detail: n0?.detail ?? "",
     status: n0?.status ?? "active",

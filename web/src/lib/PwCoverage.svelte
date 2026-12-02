@@ -93,7 +93,6 @@
     { lane: "awards", label: LANES.find((l) => l.key === "awards")!.label, always: true },
     { lane: "teaching", label: LANES.find((l) => l.key === "teaching")!.label, always: true },
     { lane: "outreach", label: LANES.find((l) => l.key === "outreach")!.label, always: false },
-    { lane: "goals", label: "Goals", always: false },
   ];
   const groups = $derived.by(() => {
     const shown = items.filter((n) => (show === "all" || isActive(n)) && inPeriod(n) && (showHidden || !n.cov_hidden));

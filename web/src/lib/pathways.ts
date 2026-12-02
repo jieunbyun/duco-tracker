@@ -4,17 +4,16 @@ import { supabase } from "./supabase";
 import { check } from "./data";
 
 export const LANES = [
-  { key: "goals", label: "Goals" },
   { key: "awards", label: "Awards" },
   { key: "publications", label: "Publications & code/database" },
   { key: "teaching", label: "Teaching" },
   { key: "outreach", label: "Outreach" },
   { key: "grants", label: "Grant Writing" },
 ] as const;
-export type Lane = (typeof LANES)[number]["key"];
+/** "goals": the old Goals lane, gone from Pathways; an item still in it is shown in Publications. */
+export type Lane = (typeof LANES)[number]["key"] | "goals";
 
 export const NODE_KINDS = [
-  { key: "goal", label: "Goal", lane: "goals" }, // before 0081, a goal serving no other goal was an ambition
   { key: "project", label: "Project", lane: "publications" },
   { key: "person", label: "Person", lane: "publications" },
   { key: "award", label: "Award", lane: "awards" },
@@ -24,7 +23,8 @@ export const NODE_KINDS = [
 const GONE_KINDS = new Set(["objective", "gap"]);
 /** Grants and awards go through stages: drafting, submitted, awarded or declined. */
 export const staged = (kind: string) => kind === "grant" || kind === "award";
-export type NodeKind = (typeof NODE_KINDS)[number]["key"];
+/** "goal": goals are gone from Pathways (before 0081, a goal serving no other goal was an ambition). */
+export type NodeKind = (typeof NODE_KINDS)[number]["key"] | "goal";
 
 // Where a grant application stands. Until it is awarded, what it would fund is uncertain.
 export const GRANT_STAGES = ["drafting", "submitted", "awarded", "declined"] as const;

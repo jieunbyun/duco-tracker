@@ -95,7 +95,9 @@
       try {
         const as = preview.as?.user_id;
         const [mm, out, gm, id] = await Promise.all([loadMemberMap(as), loadOutputs(), loadMembers().catch(() => [] as Member[]), myId()]);
-        ({ nodes, links } = mm);
+        nodes = mm.nodes.filter((n) => n.kind !== "goal").map(outOfGoals); // goals are gone from Pathways
+        const ids = new Set(nodes.map((n) => n.id));
+        links = mm.links.filter((l) => ids.has(l.from_id) && ids.has(l.to_id));
         ({ outputs, links: outputLinks, titles: outputTitles } = out);
         [groupMembers, me] = [gm, as ?? id];
         error = "";
@@ -123,7 +125,9 @@
         loadExp(), loadSharedMilestones().catch(() => [] as GroupMilestone[]), loadAmbLinks().catch(() => null),
       ]);
       if (hoursRead) loadAllHours().then((h) => (hours = h)).catch(() => {});
-      nodes = pw.nodes.filter((n) => !n.ambition_topic_id); // an old ambition, copied into Experiments (0081), is not shown
+      // an old ambition, copied into Experiments (0081), is not shown; nor are goals, gone from Pathways
+      // (but for the ambitions of before 0081, which were goals)
+      nodes = pw.nodes.filter((n) => !n.ambition_topic_id && (n.kind !== "goal" || (!themed && isAmbition(n)))).map(outOfGoals);
       const shownIds = new Set(nodes.map((n) => n.id));
       links = pw.links.filter((l) => shownIds.has(l.from_id) && shownIds.has(l.to_id)); // nor are the arrows to it
       years = pw.years;
@@ -142,6 +146,8 @@
       loading = false;
     }
   }
+  /** An item left in the old Goals lane shows in Publications (and stays there once saved). */
+  const outOfGoals = (n: PwNode): PwNode => (n.lane === "goals" && n.kind !== "goal" ? { ...n, lane: "publications" } : n);
   // from the Day tab (#/pathways?g=<goal>): that goal open, with its thoughts
   const arrived = location.hash.startsWith("#/pathways") ? arrivedAt("pathways") : null; // (not a member's chart)
   load();
@@ -157,9 +163,7 @@
   let width = $state(1000);
   const mapW = $derived(Math.max(width, 980));
   const x0 = LABEL_W;
-  // the goals column, only while a goal is on the map (ambitions are in the Ambitions view; a member's chart has them)
-  const hasCol = $derived(member || nodes.some((n) => n.kind === "goal" && !isAmb(n)));
-  const x1 = $derived(mapW - (hasCol ? GOAL_W + GAP : 30));
+  const x1 = $derived(mapW - 30); // (the goals column is gone, with goals)
   const from = $derived(monthStart(today()));
   const to = $derived(addMonths(from, years * 12));
   const xOf = (iso: string) => x0 + Math.min(1, Math.max(0, fraction(iso, from, to))) * (x1 - x0);
@@ -385,7 +389,7 @@
   function bandAt(y: number): { lane: Lane; row: number } {
     let b = layout.bands[0];
     for (const x of layout.bands) if (y >= x.top) b = x;
-    if (!b) return { lane: "goals", row: 0 };
+    if (!b) return { lane: "publications", row: 0 };
     return { lane: b.lane, row: Math.max(0, Math.min(b.rows - 1, Math.floor((y - b.top - PAD) / ROW_H))) };
   }
 
@@ -648,7 +652,7 @@
     for (let row = 0; ; row++) if (rowFree(lane, kind, s, e, row, except, also)) return row;
   }
   function openNew(kind: NodeKind, inLane?: Lane, amb?: string) {
-    const lane = inLane ?? (NODE_KINDS.find((k) => k.key === kind)?.lane ?? "goals") as Lane;
+    const lane = inLane ?? (NODE_KINDS.find((k) => k.key === kind)?.lane ?? "publications") as Lane;
     const s = monthStart(today());
     const e = monthEnd(addMonths(s, Math.max(1, DEFAULT_MONTHS[kind]) - 1));
     panel = {
@@ -1047,7 +1051,7 @@
   {:else}
   <div class="toolbar">
     {#if !member}
-      {#each NODE_KINDS.filter((k) => k.key !== "goal") as k (k.key)}
+      {#each NODE_KINDS as k (k.key)}
         <button class:primary={k.key === "project"} onclick={() => openNew(k.key)}>+ {k.label}</button>
       {/each}
       <button onclick={openImport} title="Put existing Planning projects on the map, linked to them">+ From Planning</button>
@@ -1156,7 +1160,6 @@
         <div class="tick" class:major={t.major} style:left={`${t.x}px`} style:height={`${mapH - 6}px`}><span>{t.label}</span></div>
       {/each}
       <div class="now" style:left={`${todayX}px`} style:height={`${mapH - 6}px`}><span>now</span></div>
-      {#if hasCol}<div class="goals-head" style:left={`${x1 + GAP}px`} style:width={`${GOAL_W - GOAL_R}px`}>Goals · by {fmtDay(to).replace(/^1 /, "")}</div>{/if}
 
       <!-- links -->
       <svg class="links" width={mapW} height={mapH} aria-hidden="true">
@@ -1454,7 +1457,6 @@
   .tick span { position: absolute; left: 4px; top: 0; font-size: 0.72rem; color: var(--ink-soft); white-space: nowrap; }
   .now { position: absolute; top: 4px; border-left: 2px solid var(--accent); pointer-events: none; }
   .now span { position: absolute; left: 4px; top: 12px; font-size: 0.7rem; color: var(--accent); }
-  .goals-head { position: absolute; top: 6px; font-size: 0.75rem; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.06em; }
 
   .links { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
   .lk-path { fill: none; stroke-width: 1.6; pointer-events: stroke; }

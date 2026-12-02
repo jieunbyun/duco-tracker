@@ -66,7 +66,7 @@
   let error = $state("");
   let titleEl = $state<HTMLInputElement | null>(null);
   function onKind() {
-    if (!laneTouched) q.lane = (NODE_KINDS.find((k) => k.key === q.kind)?.lane ?? "goals") as Lane;
+    if (!laneTouched) q.lane = (NODE_KINDS.find((k) => k.key === q.kind)?.lane ?? "publications") as Lane;
   }
   async function add(ev: SubmitEvent) {
     ev.preventDefault();
