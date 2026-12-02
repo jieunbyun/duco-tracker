@@ -9,6 +9,7 @@
   import { fmtDay } from "./dates";
   import Linked from "./Linked.svelte";
   import Sortable from "./Sortable.svelte";
+  import { openWithBack } from "./dayBack.svelte";
 
   type Props = {
     topic: Topic | null; // null: a new ambition
@@ -161,7 +162,8 @@
         <h3>Notes</h3>
         <span class="muted small">{noteCount(mine)} · {serving} {serving === 1 ? "activity serves" : "activities serve"} it</span>
         <span class="spacer"></span>
-        <a class="mini-link" href={`#/experiments?t=${topic.id}`} title="Open it in Experiments, to retag or move its notes">Experiments ›</a>
+        <a class="mini-link" href={`#/experiments?t=${topic.id}`} title="Open it in Experiments, to retag or move its notes"
+           onclick={(ev) => { ev.preventDefault(); openWithBack(`#/experiments?t=${topic.id}`, `#/pathways?g=${topic.id}`, "Back to Pathways"); }}>Experiments ›</a>
       </div>
       {#if !readonly}
         <textarea rows="2" bind:value={noteText} disabled={busy}

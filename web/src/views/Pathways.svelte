@@ -138,6 +138,7 @@
       const copied = pw.nodes.find((x) => x.id === goal)?.ambition_topic_id;
       if (n) openEdit(n);
       else if (copied && expTopics.some((t) => t.id === copied)) panel = { ambition: copied }; // now in Experiments
+      else if (goal && expTopics.some((t) => t.id === goal)) panel = { ambition: goal }; // back from Experiments
       error = "";
     } catch (e) {
       error = (e as Error).message;

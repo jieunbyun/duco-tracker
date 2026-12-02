@@ -8,6 +8,7 @@
   import { fmtDay } from "./dates";
   import Linked from "./Linked.svelte";
   import Sortable from "./Sortable.svelte";
+  import { openWithBack } from "./dayBack.svelte";
 
   type Props = {
     nodeId: string;
@@ -204,7 +205,8 @@
           <span aria-hidden="true">{opened.has(t.id) ? "▾" : "▸"}</span> {pathOf(t)}
         </button>
         <span class="meta">{noteCount(all)}</span>
-        <a class="mini-link" href={`#/experiments?t=${t.id}`} title="Open it in Experiments">Experiments ›</a>
+        <a class="mini-link" href={`#/experiments?t=${t.id}`} title="Open it in Experiments"
+           onclick={(ev) => { ev.preventDefault(); openWithBack(`#/experiments?t=${t.id}`, `#/pathways?g=${nodeId}`, "Back to Pathways"); }}>Experiments ›</a>
         <button type="button" class="x" aria-label={`Unlink ${t.title}`} title="Unlink it from this item (it stays in Experiments)"
                 disabled={busy} onclick={() => unlink(t)}>✕</button>
       </div>

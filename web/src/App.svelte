@@ -197,7 +197,7 @@
           It works as yours does: their own list of readings, notes and PDFs.</p>
       {:else if View}
         {#key undo.version}<View />{/key}
-        {#if dayBack.tab && route === dayBack.tab}<BackLink href={`#/day?d=${dayBack.day}`} text="Back to Day" />{/if}
+        {#if dayBack.tab && route === dayBack.tab}<BackLink href={dayBack.href} text={dayBack.text} />{/if}
       {:else}
         <p class="muted">Loading…</p>
       {/if}
