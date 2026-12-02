@@ -317,7 +317,8 @@
         {#each groups as g (g.lane)}
           <tbody class="lane-{g.lane}">
             <tr class="g-head">
-              <th scope="rowgroup" colspan="3">{g.label} <span class="muted">{g.rows.length}</span></th>
+              <th class="c-name" scope="rowgroup">{g.label} <span class="muted">{g.rows.length}</span></th>
+              <td colspan="2"></td>
               {#each cols as a (a.id)}
                 {@const k = count(g.rows, a.id)}
                 <td class="g-count" class:gap={!k} class:lit={lit.includes(a.id)} style:--amb={a.colour}>
@@ -360,7 +361,7 @@
                 {/each}
               </tr>
             {:else}
-              <tr class="empty"><td colspan={3 + cols.length} class="muted">Nothing here{periodLabel ? ` ${periodLabel}` : ""}.</td></tr>
+              <tr class="empty"><td class="c-name muted">Nothing here{periodLabel ? ` ${periodLabel}` : ""}.</td><td colspan={2 + cols.length}></td></tr>
             {/each}
           </tbody>
         {/each}
@@ -395,6 +396,9 @@
   th, td { padding: 0.3rem 0.55rem; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--rule); }
   thead th { font-size: 0.75rem; font-weight: 600; color: var(--ink-soft); background: var(--panel); vertical-align: bottom; }
   .c-name { min-width: 14rem; }
+  /* The activity column stays put when the table scrolls sideways. */
+  th.c-name, td.c-name { position: sticky; left: 0; z-index: 1; background: var(--paper); box-shadow: inset -1px 0 0 var(--rule); }
+  thead th.c-name { background: var(--panel); z-index: 2; }
   .c-when { white-space: nowrap; color: var(--ink-soft); font-size: 0.8rem; }
   .c-when.undated { font-style: italic; }
   .c-stage { white-space: nowrap; color: var(--ink-soft); font-size: 0.8rem; }
