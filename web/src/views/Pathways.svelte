@@ -30,7 +30,7 @@
   import { loadGroupProjects, loadMembers, myId, loadMilestones as loadSharedMilestones } from "../lib/group";
   import type { GroupProject, Member } from "../lib/group";
   import { loadProjectActivity } from "../lib/actions";
-  import { arrivedAt } from "../lib/dayBack.svelte";
+  import { arrivedAt, openWithBack } from "../lib/dayBack.svelte";
 
   // A member sees a read-only chart: the items they contribute to, and the goals they lead to.
   let { member = false }: { member?: boolean } = $props();
@@ -1337,6 +1337,12 @@
         <!-- its project's actions (at the milestone, for a milestone's item) -->
         <a class="sheet-link" title="Its project's actions in the Logbook"
            href={cur.project_id ? `#/logbook?p=${cur.project_id}${cur.milestone_id ? `&m=${cur.milestone_id}` : ""}` : `#/logbook?g=${cur.group_project_id}`}>Logbook ›</a>
+      {/if}
+      {#if cur?.project_id && curProject}
+        <!-- the project (or milestone) in Planning, with a button there back to this item -->
+        <a class="sheet-link" title="Open it in Planning; a button there brings you back here"
+           href={`#/planning?p=${cur.project_id}${cur.milestone_id ? `&m=${cur.milestone_id}` : ""}`}
+           onclick={(ev) => { ev.preventDefault(); openWithBack(`#/planning?p=${cur.project_id}${cur.milestone_id ? `&m=${cur.milestone_id}` : ""}`, `#/pathways?g=${cur.id}`, "Back to Pathways"); }}>Planning ›</a>
       {/if}
       <button type="button" class="x" aria-label="Close" onclick={() => (panel = null)}>✕</button>
     </div>
