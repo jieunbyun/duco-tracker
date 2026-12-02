@@ -2,7 +2,7 @@
   // Pathways' Ambitions view: every activity once, as a row under its type of work; your ambitions as
   // columns, a tick where an activity serves one. Each type's heading counts what serves each ambition,
   // so a gap (0) stands out, with + to fill it. Filtered to the active ones (or all) and to a period.
-  import { LANES, NODE_KINDS, staged, fmtMonth, monthStart, monthEnd, addMonths } from "./pathways";
+  import { LANES, NODE_KINDS, staged, fmtMonth, monthStart, monthEnd, addMonths, covSort } from "./pathways";
   import type { PwNode, Lane } from "./pathways";
   import { today } from "./dates";
 
@@ -20,8 +20,9 @@
     onadd: (lane: Lane, ambitionId: string) => void;
     onnewamb: () => void;
     onreorder: (ids: string[]) => void;
+    onrows: (lane: Lane, ids: string[]) => void; // a type's rows shown, in a new order
   };
-  let { items, ambitions, ticks, via, projectName, ready, readonly = false, onopen, ontick, onadd, onnewamb, onreorder }: Props = $props();
+  let { items, ambitions, ticks, via, projectName, ready, readonly = false, onopen, ontick, onadd, onnewamb, onreorder, onrows }: Props = $props();
 
   // ---- the filters, remembered on this computer ----
   const KEY = "pathways.coverage";
@@ -83,12 +84,11 @@
     { lane: "outreach", label: LANES.find((l) => l.key === "outreach")!.label, always: false },
     { lane: "goals", label: "Objectives & knowledge gaps", always: false },
   ];
-  const sortKey = (n: PwNode) => n.start_on ?? n.end_on ?? "9999-99";
   const groups = $derived.by(() => {
     const shown = items.filter((n) => (show === "all" || isActive(n)) && inPeriod(n));
     return GROUPS.map((g) => ({
       ...g,
-      rows: shown.filter((n) => n.lane === g.lane).sort((a, b) => sortKey(a).localeCompare(sortKey(b)) || a.title.localeCompare(b.title)),
+      rows: shown.filter((n) => n.lane === g.lane).sort(covSort),
     })).filter((g) => g.always || g.rows.length);
   });
   const count = (rows: PwNode[], a: string) => rows.filter((n) => serves(n).ids.includes(a)).length;
@@ -155,12 +155,59 @@
     ids.splice(at.k, 0, d.id);
     if (ids.join() !== cols.map((a) => a.id).join()) onreorder(ids);
   }
+  // ---- your order of the activities: drag a row's ⠿ (or ↑ ↓ on it), within its type of work ----
+  let rowDrag = $state<{ id: string; lane: Lane; y: number; mids: Map<string, number> } | null>(null);
+  const rowDropAt = $derived.by(() => {
+    if (!rowDrag) return null;
+    const d = rowDrag;
+    const others = (groups.find((g) => g.lane === d.lane)?.rows ?? []).filter((n) => n.id !== d.id);
+    const k = others.filter((n) => (d.mids.get(n.id) ?? 0) < d.y).length;
+    return { k, before: others[k]?.id ?? null, last: others[others.length - 1]?.id ?? null };
+  });
+  function rowStart(ev: PointerEvent, n: PwNode) {
+    if (ev.button !== 0 || readonly) return;
+    ev.preventDefault();
+    const mids = new Map<string, number>();
+    for (const el of tableEl?.querySelectorAll<HTMLElement>(`tbody.lane-${n.lane} [data-row]`) ?? []) {
+      const r = el.getBoundingClientRect();
+      mids.set(el.dataset.row!, r.top + r.height / 2);
+    }
+    rowDrag = { id: n.id, lane: n.lane, y: ev.clientY, mids };
+    window.addEventListener("pointermove", rowMove);
+    window.addEventListener("pointerup", rowUp);
+    window.addEventListener("pointercancel", rowUp);
+  }
+  function rowMove(ev: PointerEvent) {
+    if (rowDrag) rowDrag = { ...rowDrag, y: ev.clientY };
+  }
+  function rowUp(ev: PointerEvent) {
+    window.removeEventListener("pointermove", rowMove);
+    window.removeEventListener("pointerup", rowUp);
+    window.removeEventListener("pointercancel", rowUp);
+    const d = rowDrag, at = rowDropAt;
+    rowDrag = null;
+    if (!d || !at || ev.type === "pointercancel") return;
+    const was = (groups.find((g) => g.lane === d.lane)?.rows ?? []).map((n) => n.id);
+    const ids = was.filter((id) => id !== d.id);
+    ids.splice(at.k, 0, d.id);
+    if (ids.join() !== was.join()) onrows(d.lane, ids);
+  }
+  function rowKey(ev: KeyboardEvent, n: PwNode) {
+    if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
+    ev.preventDefault();
+    const ids = (groups.find((g) => g.lane === n.lane)?.rows ?? []).map((x) => x.id);
+    const i = ids.indexOf(n.id), j = i + (ev.key === "ArrowUp" ? -1 : 1);
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    onrows(n.lane, ids);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-row-grip="${n.id}"]`)?.focus());
+  }
   // ---- pan: hold the mouse anywhere in the table and drag to scroll it sideways
   // (its scroll bar is at the table's foot, often below the screen). A press that
   // barely moves stays a click; the click that ends a pan ticks nothing.
   let panning = $state(false);
   function panStart(ev: PointerEvent) {
-    if (ev.pointerType !== "mouse" || ev.button !== 0 || colDrag) return; // a finger scrolls it already
+    if (ev.pointerType !== "mouse" || ev.button !== 0 || colDrag || rowDrag) return; // a finger scrolls it already
     if ((ev.target as HTMLElement).closest(".grip, input, select, textarea")) return;
     const el = ev.currentTarget as HTMLElement;
     if (el.scrollWidth <= el.clientWidth) return; // nothing to scroll
@@ -228,7 +275,7 @@
     <p class="muted">No {show === "active" && ambitions.length ? "active " : ""}ambitions yet. Add your two or three big ones with <em>+ Ambition</em>: each becomes a column, to tick what serves it.</p>
   {:else}
     <div class="cov-scroll" class:panning onpointerdown={panStart} role="presentation">
-      <table bind:this={tableEl} class:dragging={!!colDrag}>
+      <table bind:this={tableEl} class:dragging={!!colDrag || !!rowDrag}>
         <thead>
           <tr>
             <th class="c-name" scope="col">Activity</th>
@@ -267,8 +314,14 @@
             </tr>
             {#each g.rows as n (n.id)}
               {@const sv = serves(n)}
-              <tr class:off={!isActive(n)}>
+              <tr class:off={!isActive(n)} data-row={n.id} class:lifting={rowDrag?.id === n.id}
+                  class:drop-above={!!rowDrag && rowDropAt?.before === n.id}
+                  class:drop-below={!!rowDrag && rowDropAt?.before === null && rowDropAt?.last === n.id}>
                 <td class="c-name">
+                  {#if !readonly && g.rows.length > 1}
+                    <span class="grip row-grip" role="button" tabindex="0" data-row-grip={n.id} aria-label={`Move “${n.title}” (drag, or the arrow keys)`}
+                          title="Drag to put these in your order" onpointerdown={(ev) => rowStart(ev, n)} onkeydown={(ev) => rowKey(ev, n)}>⠿</span>
+                  {/if}
                   <button class="act" onclick={() => onopen(n.id)} title="Open it at the side">{n.milestone_id ? "◆ " : ""}{n.title}</button>
                   {#if note(n)}<span class="act-note">{note(n)}</span>{/if}
                 </td>
@@ -294,7 +347,7 @@
     <p class="hint muted">
       Click a cell to tick or untick it · a hollow square: it serves that ambition through its links (click to tick it) ·
       a <strong>0</strong> in a heading is a gap: <strong>+</strong> adds an activity there, new or from Planning · click a name to open it ·
-      drag an ambition's ⠿ to reorder them · hold the mouse in the table and drag to scroll it sideways{period !== "all" ? " · an activity shows if its dates overlap the period; one without dates always shows" : ""}.
+      drag an ambition's ⠿ to reorder them, or an activity's ⠿ to reorder it within its type · hold the mouse in the table and drag to scroll it sideways{period !== "all" ? " · an activity shows if its dates overlap the period; one without dates always shows" : ""}.
     </p>
   {/if}
 </div>
@@ -356,6 +409,12 @@
 
   .act { background: none; border: none; padding: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
   .act:hover { text-decoration: underline; }
+  .c-name { position: relative; padding-left: 1.4rem; }
+  .row-grip { position: absolute; left: 0.35rem; top: 0.3rem; opacity: 0.35; }
+  tr:hover .row-grip, .row-grip:focus-visible, table.dragging .row-grip { opacity: 1; }
+  tr.lifting td { opacity: 0.45; }
+  tr.drop-above td { box-shadow: inset 0 3px 0 var(--accent); }
+  tr.drop-below td { box-shadow: inset 0 -3px 0 var(--accent); }
   .act-note { display: block; font-size: 0.72rem; color: var(--ink-soft); }
   tr.off .act, tr.off .c-when, tr.off .c-stage { opacity: 0.5; }
   tr.empty td { font-size: 0.8rem; font-style: italic; }

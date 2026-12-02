@@ -55,6 +55,7 @@ export type PwNode = {
   milestone_id?: string | null; // one milestone of its Planning project, rather than the whole project (0077)
   ambition_order?: number | null; // an ambition's place among them, once dragged (0078)
   ambition_topic_id?: string | null; // an old ambition, copied into Experiments as this subtopic (0081): no longer shown
+  cov_order?: number | null; // its place among its type's rows in the Ambitions view, once dragged (0085)
 };
 export type PwNodeFields = Omit<PwNode, "id">;
 // A link is one kind of arrow, from one item to another; its direction says it all.
@@ -68,7 +69,7 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 export async function loadPathways(): Promise<{ nodes: PwNode[]; links: PwLink[]; years: number }> {
   // the newer columns, each simply absent until its SQL is run
   const nodesQ = async () => {
-    let extra = ["ambition_id", "milestone_id", "ambition_order", "ambition_topic_id"];
+    let extra = ["ambition_id", "milestone_id", "ambition_order", "ambition_topic_id", "cov_order"];
     for (;;) {
       const r = await supabase.from("pw_node").select([NODE_COLS, ...extra].join(",")).order("created_at");
       const gone = r.error ? extra.find((c) => r.error!.message.includes(c)) : undefined;
@@ -87,6 +88,13 @@ export async function loadPathways(): Promise<{ nodes: PwNode[]; links: PwLink[]
     links: (l.data ?? []) as PwLink[],
     years: Number(s.data?.pathway_years ?? 5),
   };
+}
+
+/** The Ambitions view's order of a type's rows: as dragged (0085), then the rest by date and title. */
+export function covSort(a: PwNode, b: PwNode): number {
+  const o = (n: PwNode) => n.cov_order ?? Number.MAX_SAFE_INTEGER;
+  const d = (n: PwNode) => n.start_on ?? n.end_on ?? "9999-99";
+  return o(a) - o(b) || d(a).localeCompare(d(b)) || a.title.localeCompare(b.title);
 }
 
 // ---- ambitions: the few big ones everything else serves --------------------------------

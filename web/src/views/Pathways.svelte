@@ -14,7 +14,7 @@
   import {
     LANES, NODE_KINDS, staged, loadPathways, loadMemberMap, loadContributors, saveYears, saveNode, saveLink,
     monthStart, monthEnd, fmtMonth, addMonths, fraction, monthAt, monthsBetween, shiftMonths,
-    isAmbition, ambitionsIn, ambitionsVia, loadExpLinks, loadAmbLinks, setAmbitions,
+    isAmbition, ambitionsIn, ambitionsVia, loadExpLinks, loadAmbLinks, setAmbitions, covSort,
   } from "../lib/pathways";
   import type { PwNode, PwLink, PwNodeFields, NodeKind, Lane, PwAmbLink } from "../lib/pathways";
   import PwCoverage from "../lib/PwCoverage.svelte";
@@ -527,6 +527,7 @@
   /** What to run when a newer column is missing; otherwise the message as it is. */
   function sqlHint(msg: string): string {
     const need = /milestone_id/.test(msg) ? ["Milestones on the map need", "0077_pw_milestone.sql"]
+      : /cov_order/.test(msg) ? ["Ordering the activities needs", "0085_pw_cov_order.sql"]
       : /ambition_order/.test(msg) ? ["Ordering the ambitions needs", "0078_pw_ambition_order.sql"]
       : /pw_node_ambition/.test(msg) ? ["Ticking an item for its ambitions needs", "0080_pw_node_ambition.sql"]
       : /ambition_id/.test(msg) ? ["Ambitions need", "0075_pw_ambition.sql"] : null;
@@ -905,6 +906,27 @@
     }
   }
 
+  // ---- your order of the activities: drag a row's ⠿ in the Ambitions view, within its type ----
+  /** A type's rows shown, in a new order; those hidden (by the filters) keep their places. */
+  async function reorderRows(lane: Lane, shownIds: string[]) {
+    const moved = new Set(shownIds);
+    let k = 0;
+    const all = covItems.filter((n) => n.lane === lane).sort(covSort).map((n) => (moved.has(n.id) ? shownIds[k++] : n.id));
+    const was = new Map(nodes.map((n) => [n.id, n.cov_order]));
+    const place = new Map(all.map((id, i) => [id, (i + 1) * 10]));
+    nodes = nodes.map((n) => (place.has(n.id) ? { ...n, cov_order: place.get(n.id)! } : n)); // at once
+    try {
+      await undoable("Reordered the activities", async () => {
+        for (const [id, o] of place) if (was.get(id) !== o) await saveNode(id, { cov_order: o });
+      });
+      await load();
+    } catch (e) {
+      const msg = (e as Error).message;
+      await load();
+      error = sqlHint(msg);
+    }
+  }
+
   // ---- + in the Ambitions view: something new, from Planning, or already on Pathways, for an ambition ----
   const LANE_KIND: Record<Lane, NodeKind> = {
     goals: "objective", awards: "award", publications: "project", teaching: "project", outreach: "project", grants: "grant",
@@ -998,7 +1020,7 @@
     {#if loading}<p class="muted">Loading…</p>{:else}
       <PwCoverage items={covItems} ambitions={covAmbitions} ticks={ambTicks} via={ambVia} ready={!!ambLinks} readonly={!!preview.as}
                   projectName={(id) => projById.get(id)?.name ?? "a project"}
-                  onopen={openAny} ontick={tick} onadd={openAdding} onnewamb={newAmbition} onreorder={reorderAmbitions} />
+                  onopen={openAny} ontick={tick} onadd={openAdding} onnewamb={newAmbition} onreorder={reorderAmbitions} onrows={reorderRows} />
     {/if}
   {:else}
   <div class="toolbar">
