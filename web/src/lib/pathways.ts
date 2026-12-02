@@ -98,6 +98,23 @@ export function covSort(a: PwNode, b: PwNode): number {
   return o(a) - o(b) || d(a).localeCompare(d(b)) || a.title.localeCompare(b.title);
 }
 
+/**
+ * The Planning projects (and shared projects) behind the activities in the Ambitions view's table,
+ * those you have not hidden (0086): your key work, set apart in Planning's time bars.
+ */
+export async function loadKeyProjects(): Promise<{ projects: Set<string>; shared: Set<string> }> {
+  let r = await supabase.from("pw_node").select("project_id,group_project_id,cov_hidden");
+  if (r.error && /cov_hidden/.test(r.error.message)) r = await supabase.from("pw_node").select("project_id,group_project_id");
+  if (r.error) throw new Error(r.error.message);
+  const projects = new Set<string>(), shared = new Set<string>();
+  for (const n of (r.data ?? []) as { project_id: string | null; group_project_id: string | null; cov_hidden?: boolean }[]) {
+    if (n.cov_hidden) continue;
+    if (n.project_id) projects.add(n.project_id);
+    if (n.group_project_id) shared.add(n.group_project_id);
+  }
+  return { projects, shared };
+}
+
 // ---- ambitions: the few big ones everything else serves --------------------------------
 // Since 0081 they are the subtopics of your ambitions theme in Experiments (see ambitionsOf there);
 // before it, a goal that served no other goal was one, and the helpers below are for that time.

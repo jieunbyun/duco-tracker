@@ -18,6 +18,7 @@
   import type { GroupProject } from "../lib/group";
   import { failuresHash } from "../lib/failures";
   import BackLink from "../lib/BackLink.svelte";
+  import { loadKeyProjects } from "../lib/pathways";
 
   let tax = $state<Taxonomy | null>(null);
   let projects = $state<Project[]>([]);
@@ -26,13 +27,16 @@
   let privateShared = $state(new Map<string, boolean>()); // their milestones: private (only you) or public
   let loading = $state(true);
   let error = $state("");
+  // key work: the projects behind the activities in Pathways' Ambitions table (not hidden there)
+  let keyIds = $state<{ projects: Set<string>; shared: Set<string> }>({ projects: new Set(), shared: new Set() });
 
   async function load() {
     try {
-      const [t, p, h, g, gm] = await Promise.all([
+      const [t, p, h, g, gm, k] = await Promise.all([
         loadTaxonomy(), loadProjects(), loadAllHours(), loadGroupProjects(true).catch(() => [] as GroupProject[]),
-        loadSharedMilestones().catch(() => []),
+        loadSharedMilestones().catch(() => []), loadKeyProjects().catch(() => null),
       ]);
+      if (k) keyIds = k;
       privateShared = new Map(gm.map((m) => [m.id, m.is_private]));
       tax = t;
       projects = p;
@@ -142,6 +146,24 @@
       { capacity: 0, routine: 0, committed: 0, free: 0 },
     ),
   );
+
+  // ---- key work and the rest, in the projects' part of each bar ----
+  const isKey = (id: string) => {
+    if (keyIds.projects.has(id)) return true;
+    const g = projects.find((p) => p.id === id)?.group_project_id;
+    return !!g && keyIds.shared.has(g);
+  };
+  type Hrs = { id: string; name: string; hours: number };
+  function split(by: Hrs[]) {
+    const key = by.filter((x) => isKey(x.id)), other = by.filter((x) => !isKey(x.id));
+    const sum = (xs: Hrs[]) => xs.reduce((s, x) => s + x.hours, 0);
+    return { key, other, keyHours: sum(key), otherHours: sum(other) };
+  }
+  // the part of a bar under the cursor: its tooltip lists only what makes up that part
+  type Part = "key" | "other" | "routine";
+  let hover = $state<{ row: string; part: Part } | null>(null);
+  const hoverOn = (row: string, part: Part) => () => (hover = { row, part });
+  const partOf = (row: string): Part | null => (hover?.row === row ? hover.part : null);
 
   const areaIndex = $derived(new Map((tax?.areas ?? []).map((a, i) => [a.id, i])));
   function areaColor(areaId: string): string {
@@ -265,17 +287,30 @@
     <p class="error">{error}</p>
   {:else if tax}
     <!-- ================= horizon ================= -->
-    {#snippet breakdown(projs: { id: string; name: string; hours: number }[], routine: { id: string; label: string; hours: number }[])}
-      <!-- shown on hover (or when the row has focus): what the hours are made of -->
-      <div class="breakdown" role="tooltip">
-        <div>
-          <strong>Committed to projects</strong>
-          {#each projs as x (x.id)}<span><span>{x.name}</span><span>{fmtHours(x.hours)}</span></span>{:else}<span class="muted">none</span>{/each}
-        </div>
-        <div>
-          <strong>Routine (projected)</strong>
-          {#each routine as x (x.id)}<span><span>{x.label}</span><span>{fmtHours(x.hours)}</span></span>{:else}<span class="muted">none</span>{/each}
-        </div>
+    {#snippet breakdown(projs: { id: string; name: string; hours: number }[], routine: { id: string; label: string; hours: number }[], only: Part | null)}
+      <!-- shown on hover (or when the row has focus): what the hours are made of; over a part of the bar, only that part -->
+      {@const s = split(projs)}
+      <div class="breakdown" class:single={!!only} role="tooltip">
+        {#if !only || only === "key"}
+          <div>
+            <strong><i class="sw key"></i>Key work · {fmtHours(s.keyHours)}</strong>
+            <small class="muted">in Pathways' Ambitions table</small>
+            {#each s.key as x (x.id)}<span><span>{x.name}</span><span>{fmtHours(x.hours)}</span></span>{:else}<span class="muted">none</span>{/each}
+          </div>
+        {/if}
+        {#if !only || only === "other"}
+          <div>
+            <strong><i class="sw other"></i>Other projects · {fmtHours(s.otherHours)}</strong>
+            <small class="muted">not in the table, or hidden there</small>
+            {#each s.other as x (x.id)}<span><span>{x.name}</span><span>{fmtHours(x.hours)}</span></span>{:else}<span class="muted">none</span>{/each}
+          </div>
+        {/if}
+        {#if !only || only === "routine"}
+          <div>
+            <strong>Routine (projected)</strong>
+            {#each routine as x (x.id)}<span><span>{x.label}</span><span>{fmtHours(x.hours)}</span></span>{:else}<span class="muted">none</span>{/each}
+          </div>
+        {/if}
       </div>
     {/snippet}
     <div class="horizon-head">
@@ -293,7 +328,8 @@
     </p>
     <div class="legend" aria-hidden="true">
       <span><i class="sw routine"></i>Routine (projected)</span>
-      <span><i class="sw committed"></i>Committed to projects</span>
+      <span title="Projects behind the activities in Pathways' Ambitions table (those not hidden there)"><i class="sw committed"></i>Key work (in Pathways' Ambitions table)</span>
+      <span><i class="sw committed pale"></i>Other projects</span>
       <span><i class="sw free"></i>Free</span>
       <span><i class="sw cap"></i>Capacity</span>
     </div>
@@ -301,12 +337,14 @@
     <div class="horizon">
       {#each areaRows as r (r.area.id)}
         {@const over = r.free < 0}
+        {@const sp = split(r.committedBy)}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div class="h-row" tabindex="0">
           <span class="name">{r.area.label}</span>
-          <div class="stack" aria-hidden="true">
-            <span class="seg routine" style:width={`${(100 * r.routine) / scale}%`}></span>
-            <span class="seg committed" style:width={`${(100 * r.committed) / scale}%`} style:background={areaColor(r.area.id)}></span>
+          <div class="stack" aria-hidden="true" role="presentation" onpointerleave={() => (hover = null)}>
+            <span class="seg routine" style:width={`${(100 * r.routine) / scale}%`} role="presentation" onpointerenter={hoverOn(r.area.id, "routine")}></span>
+            <span class="seg committed" style:width={`${(100 * sp.keyHours) / scale}%`} style:--area={areaColor(r.area.id)} role="presentation" onpointerenter={hoverOn(r.area.id, "key")}></span>
+            <span class="seg committed pale" style:width={`${(100 * sp.otherHours) / scale}%`} style:--area={areaColor(r.area.id)} role="presentation" onpointerenter={hoverOn(r.area.id, "other")}></span>
             {#if !over}<span class="seg free" style:width={`${(100 * r.free) / scale}%`}></span>{/if}
             <span class="cap" style:left={`${(100 * r.capacity) / scale}%`}></span>
           </div>
@@ -320,8 +358,9 @@
           </span>
           <span class="detail muted">
             capacity {fmtHours(r.capacity)} · routine {fmtHours(r.routine)} · projects {fmtHours(r.committed)}
+            (key {fmtHours(sp.keyHours)} · other {fmtHours(sp.otherHours)})
           </span>
-          {@render breakdown(r.committedBy, r.routineBy)}
+          {@render breakdown(r.committedBy, r.routineBy, partOf(r.area.id))}
         </div>
       {/each}
       {#if combo}
@@ -329,10 +368,12 @@
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div class="h-row combo" tabindex="0">
           <span class="name"><em>{combo.label}</em> <small class="tag">combined</small></span>
-          <div class="stack thin" aria-hidden="true">
-            <span class="seg routine" style:width={`${(100 * combo.routine) / scale}%`}></span>
+          <div class="stack thin" aria-hidden="true" role="presentation" onpointerleave={() => (hover = null)}>
+            <span class="seg routine" style:width={`${(100 * combo.routine) / scale}%`} role="presentation" onpointerenter={hoverOn("combo", "routine")}></span>
             {#each combo.parts as part (part!.area.id)}
-              <span class="seg committed" style:width={`${(100 * part!.committed) / scale}%`} style:background={areaColor(part!.area.id)}></span>
+              {@const sp = split(part!.committedBy)}
+              <span class="seg committed" style:width={`${(100 * sp.keyHours) / scale}%`} style:--area={areaColor(part!.area.id)} role="presentation" onpointerenter={hoverOn("combo", "key")}></span>
+              <span class="seg committed pale" style:width={`${(100 * sp.otherHours) / scale}%`} style:--area={areaColor(part!.area.id)} role="presentation" onpointerenter={hoverOn("combo", "other")}></span>
             {/each}
             {#if !over}<span class="seg free" style:width={`${(100 * combo.free) / scale}%`}></span>{/if}
             <span class="cap" style:left={`${(100 * combo.capacity) / scale}%`}></span>
@@ -352,6 +393,7 @@
           {@render breakdown(
             combo.parts.flatMap((part) => part!.committedBy).sort((a, b) => b.hours - a.hours),
             combo.parts.flatMap((part) => part!.routineBy).sort((a, b) => b.hours - a.hours),
+            partOf("combo"),
           )}
         </div>
       {/if}
@@ -387,7 +429,7 @@
             <div class="project" id={`pl-${p.id}`} class:open={expanded === p.id} class:complete={p.status === "done"}>
               <div class="p-line">
               <button class="p-row" onclick={() => toggle(p.id)} aria-expanded={expanded === p.id}>
-                <span class="p-name">
+                <span class="p-name" class:key={isKey(p.id)} title={isKey(p.id) ? "Key work: in Pathways' Ambitions table" : undefined}>
                   {#if p.is_important}<span class="star" title="Important">★</span>{/if}{p.name}<FolderLink url={p.folder_url} />
                   {#if p.group_project_id}<span class="shared" title={`Stands for the shared project “${sharedTitle(p)}”`}>⇄</span>{/if}
                   <span class="chip status-{p.status}">{p.status}</span>
@@ -559,6 +601,14 @@
   .seg:nth-last-child(2) { border-radius: 0 4px 4px 0; }
   .seg.routine { background: var(--ink-soft); opacity: 0.55; }
   .seg.free { background: var(--track); }
+  /* projects: key work in its area's colour, the rest a pale tint of it */
+  .seg.committed { background: var(--area); }
+  .seg.committed.pale { background: color-mix(in srgb, var(--area) 30%, var(--paper)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--area) 55%, transparent); }
+  .sw.committed.pale { background: linear-gradient(90deg, color-mix(in srgb, var(--series-1) 30%, var(--paper)) 0 25%, color-mix(in srgb, var(--series-2) 30%, var(--paper)) 25% 50%, color-mix(in srgb, var(--series-3) 30%, var(--paper)) 50% 75%, color-mix(in srgb, var(--series-4) 30%, var(--paper)) 75%); }
+  .sw.key { background: var(--ink-soft); margin-right: 0.3rem; }
+  .sw.other { background: color-mix(in srgb, var(--ink-soft) 30%, var(--paper)); border: 1px solid var(--ink-soft); margin-right: 0.3rem; }
+  .breakdown.single { grid-template-columns: minmax(12rem, 18rem); }
+  .breakdown small { font-size: 0.72rem; margin: -0.15rem 0 0.15rem; }
   /* the combined row: set apart, thinner, stacked from its areas' own colours */
   .h-row.combo { border-top: 1px dashed var(--rule); padding-top: 0.8rem; }
   .h-row.combo .name { font-weight: 400; }
@@ -634,6 +684,7 @@
   }
   .p-row:hover { background: var(--panel); }
   .p-name { grid-area: name; }
+  .p-name.key { font-weight: 700; } /* key work: in Pathways' Ambitions table */
   .star { color: var(--ink); margin-right: 0.3rem; }
   .shared { color: var(--ink-soft); font-size: 0.8rem; margin-left: 0.3rem; }
   .p-dates { grid-area: dates; font-size: 0.8rem; }
