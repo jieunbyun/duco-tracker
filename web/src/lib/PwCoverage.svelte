@@ -155,6 +155,37 @@
     ids.splice(at.k, 0, d.id);
     if (ids.join() !== cols.map((a) => a.id).join()) onreorder(ids);
   }
+  // ---- pan: hold the mouse anywhere in the table and drag to scroll it sideways
+  // (its scroll bar is at the table's foot, often below the screen). A press that
+  // barely moves stays a click; the click that ends a pan ticks nothing.
+  let panning = $state(false);
+  function panStart(ev: PointerEvent) {
+    if (ev.pointerType !== "mouse" || ev.button !== 0 || colDrag) return; // a finger scrolls it already
+    if ((ev.target as HTMLElement).closest(".grip, input, select, textarea")) return;
+    const el = ev.currentTarget as HTMLElement;
+    if (el.scrollWidth <= el.clientWidth) return; // nothing to scroll
+    const x0 = ev.clientX, left0 = el.scrollLeft;
+    let moved = false;
+    const move = (e: PointerEvent) => {
+      const dx = e.clientX - x0;
+      if (!moved && Math.abs(dx) < 5) return;
+      if (!moved) { moved = true; panning = true; window.getSelection()?.removeAllRanges(); }
+      el.scrollLeft = left0 - dx;
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      if (!moved) return;
+      panning = false;
+      const swallow = (c: MouseEvent) => { c.stopPropagation(); c.preventDefault(); };
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", swallow, true), 0);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  }
   function colKey(ev: KeyboardEvent, id: string) {
     if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
     ev.preventDefault();
@@ -196,7 +227,7 @@
   {#if !cols.length}
     <p class="muted">No {show === "active" && ambitions.length ? "active " : ""}ambitions yet. Add your two or three big ones with <em>+ Ambition</em>: each becomes a column, to tick what serves it.</p>
   {:else}
-    <div class="cov-scroll">
+    <div class="cov-scroll" class:panning onpointerdown={panStart} role="presentation">
       <table bind:this={tableEl} class:dragging={!!colDrag}>
         <thead>
           <tr>
@@ -263,7 +294,7 @@
     <p class="hint muted">
       Click a cell to tick or untick it · a hollow square: it serves that ambition through its links (click to tick it) ·
       a <strong>0</strong> in a heading is a gap: <strong>+</strong> adds an activity there, new or from Planning · click a name to open it ·
-      drag an ambition's ⠿ to reorder them{period !== "all" ? " · an activity shows if its dates overlap the period; one without dates always shows" : ""}.
+      drag an ambition's ⠿ to reorder them · hold the mouse in the table and drag to scroll it sideways{period !== "all" ? " · an activity shows if its dates overlap the period; one without dates always shows" : ""}.
     </p>
   {/if}
 </div>
@@ -283,6 +314,7 @@
   .note-sql { font-size: 0.8rem; color: var(--accent); margin: 0 0 0.6rem; }
 
   .cov-scroll { overflow-x: auto; border: 1px solid var(--rule); background: var(--paper); }
+  .cov-scroll.panning, .cov-scroll.panning * { cursor: grabbing !important; user-select: none; }
   table { border-collapse: collapse; width: 100%; font-size: 0.84rem; }
   table.dragging { cursor: grabbing; user-select: none; }
   th, td { padding: 0.3rem 0.55rem; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--rule); }
