@@ -257,7 +257,8 @@
     }
   }
   const ambTitle = (id: string) => allAmbs.find((a) => a.id === id)?.title ?? "";
-  const covAmbitions = $derived(allAmbs.map((a) => ({ ...a, colour: ambColour(a.id) ?? "var(--ink-soft)" })));
+  // one colour for every column of the Ambitions table, so none reads as a warning (red is for a gap's 0)
+  const covAmbitions = $derived(allAmbs.map((a) => ({ ...a, colour: "var(--ink-soft)" })));
   const covItems = $derived(nodes.filter((n) => !isAmb(n)).map(eff));
   /** The active activities serving an ambition, ticked or through their links. */
   const servingCount = (id: string) => covItems.filter((n) => n.status === "active" && servesOf(n.id).ids.includes(id)).length;
