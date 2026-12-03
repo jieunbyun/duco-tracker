@@ -131,6 +131,24 @@
       undo. Changes made within a second of each other count as one. The Outlook sync is not something it undoes.
     </dd>
 
+    <dt>Reminders</dt>
+    <dd>
+      A few words and a date: on their own, or attached to something in the app. <em>Reminders</em>, at the top of
+      Week above the Outlook line, lists every open one by date, whichever week is on screen: overdue (in red), today,
+      the next 7 days, later. Type in its first line, pick a date (and how it repeats, if it does) and press Enter to
+      add one on its own. The ⏰ beside a small task, a to-do, a note or topic in Experiments, a project or milestone in
+      Planning, a Pathways item (in its panel, or the List), a meeting, a person in Network or a reading (open it)
+      sets one on that item where you are, its words taken from the item; it then shows the next date (red once it is
+      due), and clicking it shows the item's reminders to tick done or change. In the list, ↗ opens the item it is on
+      (a small task or to-do on the day it is on now), with a button there back to Week. ✓ ticks one done: one that
+      repeats moves on to its next date, counted from its first (a monthly one on the 15th, put off to the 18th and
+      done then, comes back on the next 15th). ⏱ puts one off; ✎ changes it (its words, a longer note, the date, how
+      it repeats and until when — every N days, weeks, months or years, or every year by the lunar date) or deletes
+      it. <em>Show done</em> lists the finished ones, to bring one back. The number due shows on the Week tab, in
+      every tab. They show only while the app is open: nothing is emailed or sent to your phone. Yours alone. Needs
+      <code>0089_reminder.sql</code>.
+    </dd>
+
     <dt>Outlook</dt>
     <dd>
       Connect your published Outlook calendar (Week › Connect Outlook calendar). It syncs when you open Week, if
