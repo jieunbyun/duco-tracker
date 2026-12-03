@@ -13,6 +13,7 @@
   import { theme, toggleTheme } from "./lib/theme.svelte";
   import { dayBack } from "./lib/dayBack.svelte";
   import BackLink from "./lib/BackLink.svelte";
+  import { loadReminders, dueCount } from "./lib/reminders.svelte";
 
   // Each tab's code is fetched when the tab is first opened, so the app starts
   // with only what the opening tab needs.
@@ -114,6 +115,12 @@
       .catch((e) => (settingsError = e.message));
   });
 
+  // reminders due today or before: their number on the Week tab, whichever tab is open
+  $effect(() => {
+    if (settingsReady && !member && !preview.as && role !== "none") loadReminders().catch(() => {});
+  });
+  const due = $derived(settingsReady && !member && !preview.as ? dueCount() : 0);
+
   let View = $state<Component | null>(null);
   let viewError = $state("");
   $effect(() => {
@@ -171,7 +178,9 @@
   <header>
     <nav bind:this={navEl}>
       {#each tabs as key (key)}
-        <a href={`#/${key}`} class:active={route === key}>{labels[key]}</a>
+        <a href={`#/${key}`} class:active={route === key}>{labels[key]}{#if key === "week" && due}<span class="due"
+             title={`${due} reminder${due === 1 ? "" : "s"} due — listed at the top of Week`}
+             aria-label={`, ${due} reminder${due === 1 ? "" : "s"} due`}>{due}</span>{/if}</a>
       {/each}
     </nav>
     <div class="tools">
@@ -245,6 +254,10 @@
     color: var(--ink-soft);
     text-decoration: none;
     white-space: nowrap;
+  }
+  nav a .due {
+    display: inline-block; min-width: 1.1rem; margin-left: 0.3rem; padding: 0 0.3rem; box-sizing: border-box;
+    border-radius: 999px; background: var(--danger); color: #fff; font-size: 0.7rem; line-height: 1.1rem; text-align: center;
   }
   nav a.active {
     background: var(--panel);

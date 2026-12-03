@@ -27,6 +27,8 @@
   } from "../lib/tidy";
   import { agendasFor } from "../lib/meetings";
   import BackLink from "../lib/BackLink.svelte";
+  import ReminderList from "../lib/ReminderList.svelte";
+  import RemindButton from "../lib/RemindButton.svelte";
   import { tick } from "svelte";
   import type { Tidy } from "../lib/tidy";
   import { loadRepeats, startRepeat, stopRepeat, fillRepeats, nextDates, describe as describeRepeat, waysFrom, fmtShort } from "../lib/repeat";
@@ -845,6 +847,16 @@
     pickedDay = x.day;
     if (monthView) monthAt = `${x.day.slice(0, 7)}-01`;
     else offset = Math.round((daysIn({ from: weekStart(today()), to: weekStart(x.day) }) - 1) / 7);
+  }
+  // from a reminder in the list (lib/ReminderList.svelte): the small task or to-do it is on, on the
+  // day it is on now — lit up, or open to change, as from the Day tab
+  function openFromReminder(day: string, kind: "tidy" | "todo", id: string) {
+    fromDay = { day, entry: null, todo: kind === "todo" ? id : null, tidy: kind === "tidy" ? id : null, idea: null, note: null };
+    pickedDay = day;
+    const was = monthView ? monthFirst : start;
+    if (monthView) monthAt = `${day.slice(0, 7)}-01`;
+    else offset = Math.round((daysIn({ from: weekStart(today()), to: weekStart(day) }) - 1) / 7);
+    if ((monthView ? monthFirst : start) === was) load(); // the same week or month: load() will not run by itself
   }
   function lightTidy(id: string) {
     showTidy = null;
@@ -1901,6 +1913,7 @@
     <button onclick={() => (panel = { kind: "todo", todo: null, as: "meeting", day: isCurrent ? today() : start })}>+ Meeting</button>
     <label class="toggle"><input type="checkbox" bind:checked={showLogged} /> Show logged time</label>
   </div>
+  <ReminderList onweek={openFromReminder} />
   <div class="outlook-bar">
     {#if feed?.ics_url}
       <span class="muted">Outlook · {syncing ? "syncing…" : syncedAt(feed)}{syncNote ? ` · ${syncNote}` : ""}</span>
@@ -2056,9 +2069,10 @@
                 <input type="checkbox" checked={t.is_done} aria-label="Done" onchange={(ev) => setDone(t, (ev.target as HTMLInputElement).checked)} />
               {/if}
               <div class="t-main">
-                <button class="t-title" onclick={() => (panel = { kind: "todo", todo: t })}>
+                <span class="t-head"><button class="t-title" onclick={() => (panel = { kind: "todo", todo: t })}>
                   {t.is_core ? "🎯 " : ""}{t.title}
                 </button>
+                <RemindButton about={{ kind: "todo", id: t.id, label: t.title, href: `#/week?w=${weekStart(t.due_on)}&d=${t.due_on}&todo=${t.id}` }} /></span>
                 <span class="t-meta muted">
                   {label(t)}{label(t) && (t.est_hours || lh) ? " · " : ""}
                   {#if lh}{fmtHours(lh)}{t.est_hours ? ` of ${fmtHours(t.est_hours)}` : ""} logged{#if !t.is_done && !t.is_cancelled && leftFor(t) !== null} · {leftText(leftFor(t)!)}{/if}{:else if t.est_hours}est. {fmtHours(t.est_hours)}{/if}{#if notesOf(t).length}<span title="Comments — open the to-do to read or add">{label(t) || lh || t.est_hours ? " · " : ""}💬 {notesOf(t).length}</span>{/if}
@@ -2318,6 +2332,7 @@
             <a class="tidy-link" href={t.link} target="_blank" rel="noopener noreferrer" title={`Open ${t.link}`}
                aria-label={`Open the link for “${t.title}”`}>🔗</a>
           {/if}
+          <RemindButton about={{ kind: "tidy", id: t.id, label: t.title, href: `#/week?w=${weekStart(t.day)}&d=${t.day}&tidy=${t.id}` }} />
         {/if}
       </div>
     {/each}
@@ -2955,6 +2970,9 @@
   .add-day button { font-size: 0.72rem; padding: 0.15rem; background: none; border: 1px dashed var(--rule); color: var(--ink-soft); }
   .tidy { display: grid; gap: 0.05rem; padding-top: 0.3rem; border-top: 1px dashed var(--rule); font-family: var(--font-ui); }
   .tidy-row { display: flex; align-items: flex-start; gap: 0.3rem; min-width: 0; }
+  /* a small task's ⏰ shows once it has a reminder, or while you point at the task */
+  .tidy-row :global(.remind:not(.has):not([aria-expanded="true"])) { visibility: hidden; }
+  .tidy-row:hover :global(.remind), .tidy-row:focus-within :global(.remind) { visibility: visible; }
   .tidy-row input[type="checkbox"] { width: auto; margin: 0.2rem 0 0; flex-shrink: 0; }
   .tidy-title {
     flex: 1; min-width: 0; text-align: left; background: none; border: none; padding: 0.1rem 0.15rem; border-radius: 3px;
@@ -3038,6 +3056,7 @@
   .todo:hover { background: var(--panel); }
   .todo > input { width: auto; margin-top: 0.25rem; }
   .t-main { display: grid; gap: 0.15rem; min-width: 0; }
+  .t-head { display: flex; align-items: baseline; gap: 0.3rem; min-width: 0; }
   .t-title { background: none; border: none; padding: 0; text-align: left; font-size: 0.92rem; color: var(--ink); }
   .t-title:hover { text-decoration: underline; }
   .t-meta { font-size: 0.78rem; }
