@@ -8,6 +8,7 @@
   // planned with its agenda — tied, if you like, to its entry on the Week calendar, each
   // leading to the other — and kept with what was discussed and the actions; the actions
   // not yet done go to Week; search across them all; and .tex out and in.
+  import RemindButton from "../lib/RemindButton.svelte";
   import {
     loadAll, saveSeries, deleteSeries, saveMeeting, deleteMeeting, importLog, sendToWeek, parseTex, toTex, downloadTex,
     HEADINGS, isObservations, isAction, isOthers, isAgenda, tickField, linesOf, calendarBetween, calendarFor, addToCalendar,
@@ -538,6 +539,7 @@
           {:else}<span class="muted small">📅 calendar entry gone</span>{/if}
         {/if}
         <span class="tools">
+          <RemindButton about={{ kind: "meeting", id: m.id, label: `${seriesName(m.series_id)}, ${fmtDay(m.met_on)}${m.title ? ` — ${m.title}` : ""}`, href: `#/meetings?m=${m.id}` }} />
           <button class="mini" onclick={() => { if (withSeries) { selected = m.series_id; query = ""; } editMeeting(m); }}>Edit</button>
           <button class="mini del" onclick={() => removeMeeting(m)}>Delete</button>
         </span>

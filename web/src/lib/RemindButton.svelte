@@ -2,7 +2,8 @@
   // ⏰ beside an item, anywhere in the app: set a reminder on it where you are, without going to
   // Week. Shows the date of its next reminder (red once due). Clicking opens a small box with the
   // item's reminders (done, change, delete) and a form for a new one, its words taken from the item.
-  // The box is put at the end of the page, so a click in it never reaches the row it came from.
+  // The box is put at the end of the page (or of the dialog it is in), so a click in it never
+  // reaches the row it came from.
   import {
     reminders, loadReminders, remindersOn, addReminder, saveReminder, doneReminder, deleteReminder,
     describeEvery, shortDate,
@@ -14,7 +15,7 @@
 
   let { about, title = "" }: { about: About; title?: string } = $props();
 
-  loadReminders();
+  if (reminders.enabled) loadReminders();
   const mine = $derived(remindersOn(about.kind, about.id));
   const next = $derived(mine[0] ?? null);
   const due = $derived(!!next && next.remind_on <= today());
@@ -67,9 +68,10 @@
     };
   });
 
-  /** The box lives at the end of the page while it is open. */
+  /** The box lives at the end of the page while it is open — or of the dialog the ⏰ is in, which
+   *  is above the page and the only part of it that takes clicks while it is open. */
   function toBody(node: HTMLElement) {
-    document.body.appendChild(node);
+    (btn?.closest("dialog[open]") ?? document.body).appendChild(node);
     return { destroy: () => node.remove() };
   }
 
@@ -94,10 +96,12 @@
   }
 </script>
 
+{#if reminders.enabled}
 <button bind:this={btn} type="button" class="remind" class:has={!!next} class:due
         title={next ? `Reminder: ${next.title} — ${shortDate(next.remind_on)}${mine.length > 1 ? ` (+${mine.length - 1} more)` : ""}` : `Remind me about ${title || about.label}`}
         aria-label={next ? `Reminders on ${about.label}` : `Set a reminder on ${about.label}`} aria-expanded={open}
         onclick={toggle} onpointerdown={(e) => e.stopPropagation()}>⏰{#if next}<span class="when">{shortDate(next.remind_on)}</span>{/if}</button>
+{/if}
 
 {#if open}
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->

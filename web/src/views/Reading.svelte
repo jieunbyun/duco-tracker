@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RemindButton from "../lib/RemindButton.svelte";
   import { loadProjects } from "../lib/data";
   import type { Project } from "../lib/data";
   import {
@@ -356,6 +357,7 @@
                   {#if r.doi}<a href={`https://doi.org/${r.doi}`} target="_blank" rel="noopener">doi.org/{r.doi}</a>{/if}
                   {#if r.url && !r.doi}<a href={r.url} target="_blank" rel="noopener">{r.url}</a>{/if}
                   <button class="mini" onclick={() => (editing = true)}>Edit details</button>
+                  <RemindButton about={{ kind: "reading", id: r.id, label: r.title, href: `#/reading?r=${r.id}` }} />
                 </div>
 
                 <div class="cite">

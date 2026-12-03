@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RemindButton from "../lib/RemindButton.svelte";
   import { loadProjects, loadTaxonomy, setProjectDates, setMilestoneDates, loadAllHours } from "../lib/data";
   import type { Project, Milestone, Taxonomy, HourRow } from "../lib/data";
   import ProjectEditor from "../lib/ProjectEditor.svelte";
@@ -1338,6 +1339,7 @@
   {:else if panel && "node" in panel}
     <div class="sheet-head">
       <h2>{cur ? cur.title : `New ${kindLabel(panel.draft?.kind ?? "project").toLowerCase()}`}</h2>
+      {#if cur && !member}<RemindButton about={{ kind: "pw_node", id: cur.id, label: cur.title, href: `#/pathways?g=${cur.id}` }} />{/if}
       {#if cur && isAmb(cur) && !member}
         <span class="sheet-tag">Ambition</span>
       {/if}

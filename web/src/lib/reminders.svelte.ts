@@ -38,6 +38,7 @@ const COLS = "id, title, detail, remind_on, every, step, start_on, until, is_don
 
 // ---- the shared list -------------------------------------------------------------------
 export const reminders = $state({
+  enabled: false, // for the planner's owner (set by App): not for a member, nor while previewing one
   open: [] as Reminder[], // not done for good, by date
   missing: false, // 0089 not run yet
   error: "",
@@ -252,6 +253,12 @@ export function shortDate(iso: string): string {
   return d.toLocaleDateString("en-GB", {
     day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
   });
+}
+
+/** A long text's first line, cut short: a note's name in the list. */
+export function clip(text: string, n = 70): string {
+  const line = text.trim().split("\n")[0].trim();
+  return line.length > n ? `${line.slice(0, n - 1)}…` : line;
 }
 
 // ---- where an item opens ------------------------------------------------------------------

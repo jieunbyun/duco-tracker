@@ -18,6 +18,8 @@
   // One topic is the theme of your ambitions (0081): its subtopics are the ambitions on Pathways; it
   // is always there (its title yours to change) and cannot be deleted.
   import { tick } from "svelte";
+  import RemindButton from "../lib/RemindButton.svelte";
+  import { clip } from "../lib/reminders.svelte";
   import {
     TAGS, TAG_LABEL, loadExperiments, addTopic, saveTopic, deleteTopic, addNote, saveNote, deleteNote, placesOf, matches,
     experimentsMarkdown, LEVELS, LEVEL_LABEL, levelOf, levelFields, noteCount,
@@ -465,6 +467,7 @@
           {#each n.tags as t (t)}<span class="chip tag-chip">{TAG_LABEL[t]}</span>{/each}
           <span class="date">{fmtDay(n.noted_on)}</span>
           {#if levelOf(n) !== "active"}<span class="date">· {levelOf(n)}</span>{/if}
+          <RemindButton about={{ kind: "exp_note", id: n.id, label: clip(n.body), href: `#/experiments?n=${n.id}` }} />
         </span>
       </div>
       {@render dormMark(levelOf(n) === "dormant", "this note", () => setLevel(n, levelOf(n) === "dormant" ? "active" : "dormant"))}
@@ -526,6 +529,7 @@
             {/each}
           {/if}
           <span class="muted count">{countOf(t)}</span>
+          <RemindButton about={{ kind: "exp_topic", id: t.id, label: pathOf(t.id), href: `#/experiments?t=${t.id}` }} />
         </span>
         <span class="actions">
           <button class="mini" onclick={() => startNote(t)} disabled={!!editing}>+ Note</button>

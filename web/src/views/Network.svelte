@@ -6,6 +6,7 @@
 <script lang="ts">
   // Network: the people you know (tagged as you like), each time you met them; the
   // opportunities you are watching, by deadline; and the organisations you deal with.
+  import RemindButton from "../lib/RemindButton.svelte";
   import {
     loadNetwork, saveContact, saveInteraction, saveOpportunity, saveOrganisation, remove, parseNetwork, importNetwork, splitDated,
   } from "../lib/network";
@@ -299,6 +300,7 @@
                 <span class="muted">{[person.title, person.unit, person.institution, person.country].filter(Boolean).join(" · ")}</span>
               </div>
               <span class="tools">
+                <RemindButton about={{ kind: "contact", id: person.id, label: person.name, href: `#/network?c=${person.id}` }} />
                 <button onclick={() => editPerson(person)}>Edit</button>
                 <button class="del" onclick={() => removePerson(person)}>Delete</button>
               </span>

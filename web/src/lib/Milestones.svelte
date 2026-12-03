@@ -9,6 +9,7 @@
   import { onMilestone, planningHash, NOWHERE } from "./failures";
   import type { Board } from "./failures";
   import FailureList from "./FailureList.svelte";
+  import RemindButton from "./RemindButton.svelte";
 
   type Props = {
     project: Project; actualByMilestone: Map<string, number>; onchange: () => void;
@@ -231,6 +232,7 @@
                 {#if m.planned_hours !== null}<span class="muted"> of {fmtHours(m.planned_hours)}</span>{/if}
               </span>
             </button>
+            <RemindButton about={{ kind: "milestone", id: m.id, label: `${project.name} › ${m.title}`, href: `#/planning?m=${m.id}` }} />
             <input type="checkbox" class="done-tick" checked={m.status === "done"}
                    title={m.status === "done" ? "Done — untick to reopen" : "Mark the milestone done"}
                    aria-label={`${m.title} done`}

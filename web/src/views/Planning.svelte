@@ -19,6 +19,7 @@
   import type { GroupProject } from "../lib/group";
   import { failuresHash } from "../lib/failures";
   import BackLink from "../lib/BackLink.svelte";
+  import RemindButton from "../lib/RemindButton.svelte";
   import { loadKeyProjects, loadProjectsOnMap, laneForArea } from "../lib/pathways";
 
   let tax = $state<Taxonomy | null>(null);
@@ -480,6 +481,7 @@
                 </span>
                 <span class="p-flag" class:warn={warn(l)}>{warn(l) ? "⚠ " : ""}{flagText(l, p)}</span>
               </button>
+              <RemindButton about={{ kind: "project", id: p.id, label: p.name, href: `#/planning?p=${p.id}` }} />
               {#if p.status !== "done" && p.status !== "dropped"}
                 {#if projectState(p, today()) === "dormant"}
                   <button class="add wake" title="Make it live again" onclick={() => setDormant(p, false)}>Wake</button>
@@ -687,6 +689,7 @@
   .project { border-radius: var(--radius); scroll-margin-top: 4.5rem; }
   .project-sort :global(.grip) { margin-top: 0.45rem; } /* level with the project's name */
   .p-line { display: flex; align-items: flex-start; gap: 0.2rem; }
+  .p-line > :global(.remind) { margin-top: 0.7rem; }
   .p-done { width: auto; flex: none; margin: 0.75rem 0.6rem 0 0.2rem; }
   .project.complete .p-name { text-decoration: line-through; color: var(--ink-soft); }
   .horizon-head { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RemindButton from "./RemindButton.svelte";
   import FolderLink from "./FolderLink.svelte";
   import { LANES, NODE_KINDS, staged, fromMonth, saveLink, deleteLink, saveNode } from "./pathways";
   import type { PwNode, PwLink, NodeKind, Lane } from "./pathways";
@@ -151,6 +152,7 @@
         <div class="main">
           <span class="head">
             <button class="name" onclick={() => onedit(n)}>{n.title}</button><FolderLink url={n.folder_url} label="folder" />
+            <RemindButton about={{ kind: "pw_node", id: n.id, label: n.title, href: `#/pathways?g=${n.id}` }} />
             {#if n.kind === "project"}
               <button class="hands" class:on={n.hands_on} aria-pressed={n.hands_on}
                       title={n.hands_on ? "Hands-on: your own research time goes into it — click to unmark" : "Mark as hands-on: your own research time goes into it"}

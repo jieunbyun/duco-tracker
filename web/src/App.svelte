@@ -13,7 +13,7 @@
   import { theme, toggleTheme } from "./lib/theme.svelte";
   import { dayBack } from "./lib/dayBack.svelte";
   import BackLink from "./lib/BackLink.svelte";
-  import { loadReminders, dueCount } from "./lib/reminders.svelte";
+  import { reminders, loadReminders, dueCount } from "./lib/reminders.svelte";
 
   // Each tab's code is fetched when the tab is first opened, so the app starts
   // with only what the opening tab needs.
@@ -116,10 +116,12 @@
   });
 
   // reminders due today or before: their number on the Week tab, whichever tab is open
+  // (and the ⏰ beside items: yours alone, so not for a member, nor while you preview one)
   $effect(() => {
-    if (settingsReady && !member && !preview.as && role !== "none") loadReminders().catch(() => {});
+    reminders.enabled = settingsReady && !member && !preview.as && role !== "none";
+    if (reminders.enabled) loadReminders().catch(() => {});
   });
-  const due = $derived(settingsReady && !member && !preview.as ? dueCount() : 0);
+  const due = $derived(reminders.enabled ? dueCount() : 0);
 
   let View = $state<Component | null>(null);
   let viewError = $state("");
