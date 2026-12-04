@@ -822,6 +822,17 @@
   const followsOf = (t: Tidy) => (t.follows ? allTidies.find((x) => x.id === t.follows) : undefined);
   const followOnsOf = (t: Tidy) => allTidies.filter((x) => x.follows === t.id)
     .sort((a, b) => a.day.localeCompare(b.day) || tidyOrder(a, b));
+  /** The ones this follows on from, the first first, the one just before it last. */
+  function earlierOf(t: Tidy): Tidy[] {
+    const line: Tidy[] = [];
+    const seen = new Set([t.id]);
+    for (let p = followsOf(t); p && !seen.has(p.id); p = followsOf(p)) {
+      seen.add(p.id);
+      line.unshift(p);
+    }
+    return line;
+  }
+  const lineText = (line: Tidy[]) => line.map((x) => `“${x.title}” (${shortDay(x.day)})`).join(" → ");
   let followTitle = $state("");
   let followDate = $state("");
   async function makeFollowOn(t: Tidy, title: string, day: string) {
@@ -907,7 +918,10 @@
       { label: "Move to the day after ›", run: () => moveTidy(t, addDays(t.day, 1)) },
       { label: "Move to a date…", run: () => { moveDate = today(); panel = { kind: "tidyMove", tidy: t }; } }, // today, to start from
       { label: "+ Follow-on…", run: () => { followTitle = ""; followDate = t.day; panel = { kind: "followOn", tidy: t }; } },
-      ...(followsOf(t) ? [{ label: `← Go to “${followsOf(t)!.title}”`, run: () => goToTidy(followsOf(t)!) }] : []),
+      ...earlierOf(t).map((x, i, line) => ({
+        label: `← Go to “${x.title}”${line.length > 1 ? (i === 0 ? " (the first)" : ` (${i + 1}${["st", "nd", "rd"][i] ?? "th"})`) : ""}`,
+        run: () => goToTidy(x),
+      })),
       ...followOnsOf(t).map((x) => ({ label: `→ Go to “${x.title}”`, run: () => goToTidy(x) })),
       ...(t.follows ? [{ label: "Unlink from the one before", run: () => unfollow(t) }] : []),
       { label: t.is_tidy ? "☑ Tidy-up" : "☐ Tidy-up", run: () => setTidyUp(t, !t.is_tidy) },
@@ -2314,9 +2328,12 @@
                   onclick={(ev) => openTidyMenu(ev, t)} oncontextmenu={(ev) => openTidyMenu(ev, t)}>{t.title}</button>
           {@const before = followsOf(t)}
           {@const after = followOnsOf(t)}
+          {@const line = earlierOf(t)}
           {#if before}
             <button type="button" class="tidy-follow" onclick={() => goToTidy(before)}
-                    title={`Follows on from “${before.title}” (${shortDay(before.day)}) — go to it`}
+                    title={line.length > 1
+                      ? `Follows on from ${lineText(line)} — go to “${before.title}”`
+                      : `Follows on from “${before.title}” (${shortDay(before.day)}) — go to it`}
                     aria-label={`Go to “${before.title}”, which this follows on from`}>←</button>
           {/if}
           {#each after as x (x.id)}
@@ -2333,6 +2350,13 @@
                aria-label={`Open the link for “${t.title}”`}>🔗</a>
           {/if}
           <RemindButton about={{ kind: "tidy", id: t.id, label: t.title, href: `#/week?w=${weekStart(t.day)}&d=${t.day}&tidy=${t.id}` }} />
+          {#if line.length > 1 && !short}
+            <!-- a follow-on's follow-on (and later): the whole line before it, from the first -->
+            <div class="tidy-chain" title={`Follows on from ${lineText(line)}`}>
+              ↳ {#each line as x, i (x.id)}{#if i} › {/if}<button type="button" onclick={() => goToTidy(x)}
+                aria-label={`Go to “${x.title}”${i === 0 ? ", the first" : ""}`}>{x.title}</button>{/each}
+            </div>
+          {/if}
         {/if}
       </div>
     {/each}
@@ -2537,7 +2561,11 @@
       </form>
     {:else if panel.kind === "followOn"}
       {@const ft = panel.tidy}
+      {@const fline = earlierOf(ft)}
       <h2>Follow-on to “{ft.title}”</h2>
+      {#if fline.length}
+        <p class="muted small">After {lineText([...fline, ft])}.</p>
+      {/if}
       <form class="move-to" onsubmit={(ev) => { ev.preventDefault(); const t = ft, title = followTitle, d = followDate; panel = null; makeFollowOn(t, title, d); }}>
         <label>What <input bind:value={followTitle} required placeholder="e.g. Chase a reply" use:focusSelect /></label>
         <label>On <input type="date" bind:value={followDate} required /></label>
@@ -3009,6 +3037,15 @@
     color: var(--ink-soft); cursor: pointer;
   }
   .tidy-follow:hover, .tidy-follow:focus-visible { color: var(--accent); }
+  .tidy-row { flex-wrap: wrap; }
+  .tidy-chain {
+    flex-basis: 100%; padding: 0 0.15rem 0.1rem 1.2rem; font-size: 0.66rem; line-height: 1.3; color: var(--ink-soft);
+    overflow-wrap: anywhere;
+  }
+  .tidy-chain button {
+    padding: 0; border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
+  }
+  .tidy-chain button:hover, .tidy-chain button:focus-visible { color: var(--accent); text-decoration: underline; }
   .repeat-ways { display: grid; gap: 0.35rem; margin: 0; padding: 0; border: none; }
   .repeat-ways label { display: flex; gap: 0.45rem; align-items: center; font-weight: normal; }
   .repeat-ways input { width: auto; margin: 0; }

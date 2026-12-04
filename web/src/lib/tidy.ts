@@ -46,18 +46,25 @@ export async function addFollowOn(t: Tidy, day: string, title: string, sort_orde
 }
 
 /**
- * The small tasks linked to these (`have`) by follow-ons, either way, that are not among them:
- * so a task can name the one it follows, or its follow-on, in another week. Empty until 0072 is run.
+ * The small tasks linked to these (`have`) by follow-ons that are not among them: their follow-ons,
+ * and every one they follow on from, back to the first — so a task can name the whole line before it,
+ * or its follow-on, in another week. Empty until 0072 is run.
  */
 export async function loadLinked(have: Tidy[]): Promise<Tidy[]> {
   const ids = new Set(have.map((t) => t.id));
-  const before = [...new Set(have.map((t) => t.follows).filter((x): x is string => !!x && !ids.has(x)))];
-  const [a, b] = await Promise.all([
-    before.length ? supabase.from("tidy").select("*").in("id", before) : Promise.resolve({ data: [], error: null }),
-    ids.size ? supabase.from("tidy").select("*").in("follows", [...ids]) : Promise.resolve({ data: [], error: null }),
-  ]);
-  if (a.error || b.error) return [];
-  return [...(a.data as Tidy[]), ...(b.data as Tidy[]).filter((t) => !ids.has(t.id))];
+  const b = ids.size ? await supabase.from("tidy").select("*").in("follows", [...ids]) : { data: [], error: null };
+  if (b.error) return [];
+  const got = new Map<string, Tidy>();
+  for (const t of b.data as Tidy[]) if (!ids.has(t.id)) got.set(t.id, t);
+  // what they follow on from, and what that follows on from, … back to the first
+  let want = [...new Set(have.map((t) => t.follows).filter((x): x is string => !!x && !ids.has(x) && !got.has(x)))];
+  for (let round = 0; want.length && round < 50; round++) {
+    const a = await supabase.from("tidy").select("*").in("id", want);
+    if (a.error) break;
+    for (const t of a.data as Tidy[]) got.set(t.id, t);
+    want = [...new Set((a.data as Tidy[]).map((t) => t.follows).filter((x): x is string => !!x && !ids.has(x) && !got.has(x)))];
+  }
+  return [...got.values()];
 }
 
 /** Every small task joined to this one by follow-ons, either way, this one too. */
