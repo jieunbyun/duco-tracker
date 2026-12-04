@@ -9,10 +9,12 @@
   // leading to the other — and kept with what was discussed and the actions; the actions
   // not yet done go to Week; search across them all; and .tex out and in.
   import RemindButton from "../lib/RemindButton.svelte";
+  import { clip } from "../lib/reminders.svelte";
+  import type { About } from "../lib/reminders.svelte";
   import {
     loadAll, saveSeries, deleteSeries, saveMeeting, deleteMeeting, importLog, sendToWeek, parseTex, toTex, downloadTex,
     HEADINGS, isObservations, isAction, isOthers, isAgenda, tickField, linesOf, calendarBetween, calendarFor, addToCalendar,
-    notesOf, withNote, withoutNote,
+    notesOf, withNote, withoutNote, lineId,
   } from "../lib/meetings";
   import type { Series, Meeting, Section, ParsedLog, CalendarEntry } from "../lib/meetings";
   import BackLink from "../lib/BackLink.svelte";
@@ -109,6 +111,11 @@
   const countOf = (id: string) => ofSeries(id).length;
   const lastMet = (id: string) => ofSeries(id)[0]?.met_on ?? null;
   const seriesName = (id: string) => series.find((s) => s.id === id)?.name ?? "";
+  /** An agenda item or action, for a reminder on it (0090): its words, and the meeting it is in. */
+  const lineAbout = (m: Meeting, heading: string, line: string): About => ({
+    kind: isAgenda(heading) ? "agenda" : "action", id: lineId(m.id, heading, line),
+    label: `${clip(line, 60)} — ${seriesName(m.series_id)}, ${fmtDay(m.met_on)}`, href: `#/meetings?m=${m.id}`,
+  });
   const projectName = (id: string | null) => projects.find((p) => p.id === id)?.name ?? "";
 
   // ---- search: every word, anywhere in a meeting -----------------------------------------
@@ -562,7 +569,8 @@
                     {#each toDo as t (keyOf(t))}
                       {@const said = notesOf(t.m.sections[t.si], t.line).length}
                       <li class:closing={closing === keyOf(t)}>
-                        <span class="what">{t.line} <span class="muted small">· {fmtDay(t.m.met_on)}{said ? ` · 💬 ${said}` : ""}</span></span>
+                        <span class="what">{t.line} <span class="muted small">· {fmtDay(t.m.met_on)}{said ? ` · 💬 ${said}` : ""}</span>
+                          <RemindButton about={lineAbout(t.m, t.m.sections[t.si].heading, t.line)} title={clip(t.line)} /></span>
                         {#if closing === keyOf(t)}
                           <form class="close-form" onsubmit={(ev) => { ev.preventDefault(); handled(t, false, closingText); }}>
                             <input bind:value={closingText} placeholder="Comment (optional): how it went…" aria-label="Comment"
@@ -587,7 +595,8 @@
                   <ul>
                     {#each waiting as t (`${t.m.id}|${t.si}|${t.line}`)}
                       <li>
-                        <span class="what">{t.line} <span class="muted small">· {fmtDay(t.m.met_on)}</span></span>
+                        <span class="what">{t.line} <span class="muted small">· {fmtDay(t.m.met_on)}</span>
+                          <RemindButton about={lineAbout(t.m, t.m.sections[t.si].heading, t.line)} title={clip(t.line)} /></span>
                         <span class="acts"><button class="mini" title="Done: off this list" onclick={() => handled(t, false)}>✓</button></span>
                       </li>
                     {/each}
@@ -652,6 +661,7 @@
                     <div class="line">
                       <label><input type="checkbox" checked={!!s[f]?.includes(line)} onchange={() => tickLine(m, si, line)} />
                         <span>{@html inline(line)}</span></label>
+                      <RemindButton about={lineAbout(m, s.heading, line)} title={clip(line)} />
                       {#if isAction(s.heading) && !isNoting(m, si, line)}
                         <button class="link small comment-btn" title="Add a dated comment" onclick={() => openNote(m.id, si, line)}>comment</button>
                       {/if}

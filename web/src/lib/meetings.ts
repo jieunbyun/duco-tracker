@@ -99,6 +99,23 @@ export function asTwo(sections: Section[]): Section[] {
   ];
 }
 
+/**
+ * An id for one agenda item or action line (they have none of their own), for a reminder on it
+ * (0090): the same meeting, part and words give the same id, every time. A uuid in form, from four
+ * 32-bit hashes of them.
+ */
+export function lineId(meetingId: string, heading: string, line: string): string {
+  const text = `${meetingId}\u0000${heading}\u0000${line}`;
+  let out = "";
+  for (const seed of [0x811c9dc5, 0x9747b28c, 0x2c1b3c6d, 0x5bd1e995]) {
+    let h = seed;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+    h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+    out += (h >>> 0).toString(16).padStart(8, "0");
+  }
+  return `${out.slice(0, 8)}-${out.slice(8, 12)}-8${out.slice(13, 16)}-${out.slice(16, 20)}-${out.slice(20, 32)}`;
+}
+
 /** An action line's comments, newest first. */
 export const notesOf = (s: Section, line: string): ActionNote[] =>
   [...(s.notes?.[line] ?? [])].sort((a, b) => b.at.localeCompare(a.at));

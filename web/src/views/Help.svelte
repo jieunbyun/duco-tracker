@@ -138,7 +138,8 @@
       Week above the Outlook line, lists every open one by date, whichever week is on screen: overdue (in red), today,
       the next 7 days, later. Type in its first line, pick a date (and how it repeats, if it does) and press Enter to
       add one on its own. The ⏰ beside a small task, a to-do, a note or topic in Experiments, a project or milestone in
-      Planning, a Pathways item (in its panel, or the List), a meeting, a person in Network or a reading (open it)
+      Planning, a Pathways item (in its panel, or the List), a meeting, each of a meeting's agenda items and actions
+      (yours and others', and in the open actions above them), a person in Network or a reading (open it)
       sets one on that item where you are, its words taken from the item; it then shows the next date (red once it is
       due), and clicking it shows the item's reminders to tick done or change. In the list, ↗ opens the item it is on
       (a small task or to-do on the day it is on now), with a button there back to Week. ✓ ticks one done: one that
@@ -147,7 +148,8 @@
       it repeats and until when — every N days, weeks, months or years, or every year by the lunar date) or deletes
       it. <em>Show done</em> lists the finished ones, to bring one back. The number due shows on the Week tab, in
       every tab. They show only while the app is open: nothing is emailed or sent to your phone. Yours alone. Needs
-      <code>0089_reminder.sql</code>.
+      <code>0089_reminder.sql</code> (and, for agenda items and actions, <code>0090_reminder_meeting_lines.sql</code>;
+      reword one and its ⏰ starts afresh, though its reminders stay in the list).
     </dd>
 
     <dt>Outlook</dt>

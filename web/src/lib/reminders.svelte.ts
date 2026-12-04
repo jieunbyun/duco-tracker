@@ -14,7 +14,7 @@ import { fallsOn, lunarOf, hasLunar } from "./repeat";
 
 export type Every = "day" | "week" | "month" | "year" | "lunar_year";
 export type AboutKind = "tidy" | "todo" | "exp_note" | "exp_topic" | "project" | "milestone" | "pw_node" | "meeting"
-  | "contact" | "reading";
+  | "contact" | "reading" | "agenda" | "action";
 /** What a reminder is attached to: the item's name and where it opens, as they are now. */
 export type About = { kind: AboutKind; id: string; label: string; href: string };
 
@@ -32,6 +32,7 @@ export type ReminderFields = {
 export const KIND_LABEL: Record<AboutKind, string> = {
   tidy: "small task", todo: "to-do", exp_note: "note", exp_topic: "topic", project: "project", milestone: "milestone",
   pw_node: "Pathways item", meeting: "meeting", contact: "person", reading: "reading",
+  agenda: "agenda item", action: "action",
 };
 
 const COLS = "id, title, detail, remind_on, every, step, start_on, until, is_done, done_on, about_kind, about_id, about_label, about_href, created_at";
@@ -91,9 +92,11 @@ export function dueCount(): number {
 }
 
 const MISSING = "Reminders need web/db/0089_reminder.sql run first, in the Supabase SQL editor.";
+const NO_LINES = "Reminders on agenda items and actions need web/db/0090_reminder_meeting_lines.sql run first, in the Supabase SQL editor.";
 async function check<T>(q: PromiseLike<{ data: T | null; error: { message: string; code?: string } | null }>): Promise<T> {
   const { data, error } = await q;
-  if (error) throw new Error(error.code === "PGRST205" || error.code === "42P01" ? MISSING : error.message);
+  if (error) throw new Error(error.code === "PGRST205" || error.code === "42P01" ? MISSING
+    : error.code === "23514" && error.message.includes("about_kind") ? NO_LINES : error.message);
   return data as T;
 }
 function put(r: Reminder) {
