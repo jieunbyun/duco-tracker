@@ -421,7 +421,12 @@
       project if you like. A meeting can be planned ahead with its <em>Agenda</em> — one item a line, ticked off on the
       day — and then kept with its <em>Discussion</em>, <em>My actions</em>, <em>Others' actions</em> and <em>Observations</em> (your own comments on how it went). Write a
       line for each point: in the discussion each line is a bullet (“  - ” nests one); in the agenda and both lists of
-      actions each line is a tick box, ticked on the meeting itself. Ticking one of <em>My actions</em> opens a box for a
+      actions each line is a tick box, ticked on the meeting itself. What you write is <em>saved as you type</em> (a moment
+      after you stop, and at once if you switch tab or window), and kept on this device meanwhile, so a reload, an undo or
+      a lost connection in a long meeting loses nothing: come back to Meetings and the form is open as you left it.
+      <em>Save and close</em> (or <em>Add meeting</em>) closes it, adding a new calendar entry if you asked for one;
+      <em>Cancel</em> puts the meeting back as it was when you opened it (a new one is deleted), and one Undo does the same
+      afterwards. Ticking one of <em>My actions</em> opens a box for a
       comment on how it went (Enter adds it, <em>Skip</em> or Esc leaves it), and <em>comment</em> beside any of them adds
       one later: each shows under its action, dated, newest first (✕ deletes it), as on a Logbook action. A web address shows as a short <em>link</em> (the address on hover), or write [text](https://…) to name it. Meetings still to come are
       listed first, under <em>Coming up</em>, soonest first. A meeting can be tied to its entry on the Week calendar

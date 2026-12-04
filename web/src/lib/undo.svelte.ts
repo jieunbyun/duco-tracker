@@ -71,9 +71,10 @@ export async function undoFetch(input: RequestInfo | URL, init?: RequestInit): P
   return res;
 }
 
-/** Run an action whose writes undo together, under a name. */
-export async function undoable<T>(label: string, run: () => Promise<T>): Promise<T> {
-  const mine = { id: crypto.randomUUID(), label, named: true, last: Date.now() };
+/** Run an action whose writes undo together, under a name. Pass the same `id` to several runs
+ *  (an editor that saves as you type) and they undo together, as one action. */
+export async function undoable<T>(label: string, run: () => Promise<T>, id: string = crypto.randomUUID()): Promise<T> {
+  const mine = { id, label, named: true, last: Date.now() };
   open = mine;
   try {
     return await run();
@@ -105,9 +106,18 @@ function showToast(text: string) {
 }
 
 let busy = false;
+const undone = new Set<string>(); // this session's undone actions
+/** Whether the action `id` has been undone (this session). */
+export const wasUndone = (id: string) => undone.has(id);
+
 /** Undo the latest action, then reload the open tab. */
 export async function undoLast(): Promise<void> {
   const a = undo.actions[undo.actions.length - 1];
+  if (a) await undoAction(a.id);
+}
+/** Undo the action `id` (not necessarily the latest), then reload the open tab. */
+export async function undoAction(id: string): Promise<void> {
+  const a = undo.actions.find((x) => x.id === id);
   if (!a || busy) return;
   busy = true;
   try {
@@ -115,6 +125,7 @@ export async function undoLast(): Promise<void> {
     const { data, error } = await quietly(async () => supabase.rpc("undo_group", { g: a.id }));
     if (error) throw new Error(error.message);
     undo.actions = undo.actions.filter((x) => x.id !== a.id);
+    undone.add(a.id);
     showToast(data ? `Undone: ${a.label}` : `Nothing was recorded for “${a.label}”, so nothing changed`);
   } catch (e) {
     showToast(`Could not undo “${a.label}”: ${(e as Error).message}`);

@@ -17,10 +17,10 @@
   import type { Series, Meeting, Section, ParsedLog, CalendarEntry } from "../lib/meetings";
   import BackLink from "../lib/BackLink.svelte";
   import { linkParts, linkLabel } from "../lib/links";
-  import { tick } from "svelte";
+  import { tick, onDestroy } from "svelte";
   import { loadProjects } from "../lib/data";
   import type { Project } from "../lib/data";
-  import { undoable } from "../lib/undo.svelte";
+  import { undoable, undoAction, wasUndone } from "../lib/undo.svelte";
   import { fmtDay, today, weekStart } from "../lib/dates";
 
   let series = $state<Series[]>([]);
@@ -93,9 +93,9 @@
     }
   }
 
-  async function act(label: string, run: () => Promise<unknown>): Promise<boolean> {
+  async function act(label: string, run: () => Promise<unknown>, group?: string): Promise<boolean> {
     try {
-      await undoable(label, run);
+      await undoable(label, run, group);
       await load();
       return true;
     } catch (e) {
@@ -150,42 +150,136 @@
   type Draft = {
     id: string | null; series_id: string; met_on: string; title: string; people: string; sections: Section[];
     todo_id: string | null; newCal: { start: string; end: string } | null; // newCal: add it to the calendar on saving
+    row: string | null; // the meeting it is saved to as you type: its id, or a new meeting's once first saved
+    group: string; // the undo action every save of this editing belongs to, so they undo as one
+    changed: boolean; // saved as you type at least once
   };
   let draft = $state<Draft | null>(null);
   const blankSections = (): Section[] => HEADINGS.map((heading) => ({ heading, body: "" }));
   function newMeeting(from?: { date: string; title: string; todo: string }) {
+    leaveDraft();
     choices = null;
     draft = {
       id: null, series_id: selected ?? series[0]?.id ?? "", met_on: from?.date ?? today(), title: from?.title ?? "", people: "",
-      sections: blankSections(), todo_id: from?.todo ?? null, newCal: null,
+      sections: blankSections(), todo_id: from?.todo ?? null, newCal: null, row: null, group: crypto.randomUUID(), changed: false,
     };
   }
   function editMeeting(m: Meeting) {
+    leaveDraft();
     choices = null;
     draft = {
       id: m.id, series_id: m.series_id, met_on: m.met_on, title: m.title ?? "", people: m.people ?? "",
       sections: structuredClone($state.snapshot(m.sections)), todo_id: m.todo_id ?? null, newCal: null,
+      row: m.id, group: crypto.randomUUID(), changed: false,
     };
+    sentOf.set(draft.group, JSON.stringify(fieldsOf(draft)));
   }
+  const fieldsOf = (d: Draft) => {
+    const f = {
+      series_id: d.series_id, met_on: d.met_on, title: d.title.trim() || null, people: d.people.trim() || null,
+      sections: $state.snapshot(d.sections).map((x) => ({ ...x, body: x.body.replace(/\s+$/, "") })),
+    };
+    return canLink ? { ...f, todo_id: d.todo_id } : f;
+  };
   async function keepMeeting() {
     const d = draft!;
     if (!d.series_id) return void (error = "Pick a series for the meeting.");
-    const fields = {
-      series_id: d.series_id, met_on: d.met_on, title: d.title.trim() || null, people: d.people.trim() || null,
-      sections: d.sections.map((x) => ({ ...x, body: x.body.replace(/\s+$/, "") })),
-    };
-    let id = d.id;
+    clearTimeout(timer);
+    await chain;
+    const fields = fieldsOf(d);
+    let id = d.row;
     if (await act(d.id ? "Changed meeting" : "Added meeting", async () => {
-      let todo = d.todo_id;
-      if (d.newCal) todo = await addToCalendar(fields.title ?? seriesName(d.series_id), d.met_on, d.newCal.start, d.newCal.end);
-      id = await saveMeeting(d.id, canLink ? { ...fields, todo_id: todo } : fields);
-    })) {
-      draft = null;
+      if (d.newCal) {
+        const todo = await addToCalendar(fields.title ?? seriesName(d.series_id), d.met_on, d.newCal.start, d.newCal.end);
+        if (canLink) Object.assign(fields, { todo_id: todo });
+      }
+      id = await saveMeeting(d.row, fields);
+    }, d.group)) {
+      if (draft === d) draft = null;
       selected = d.series_id;
       flash = id;
       setTimeout(() => (flash = null), 1500);
     }
   }
+
+  // ---- saved as you type: to the database a moment after you stop (and at once on leaving the tab
+  // or the window), and kept on this device meanwhile, so a reload, an undo or a lost connection
+  // during a long meeting loses nothing: the editor opens again as you left it ----------------------
+  const DRAFT_KEY = "meetings.draft";
+  const WAIT_MS = 1500;
+  const sentOf = new Map<string, string>(); // what was last saved, by editing (its undo group)
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let chain: Promise<void> = Promise.resolve(); // one save at a time, so a new meeting is added once
+  let autosaved = $state<{ group: string; at?: string; failed?: string } | null>(null);
+  const hasWords = (d: Draft) => !!(d.title.trim() || d.people.trim() || d.sections.some((x) => x.body.trim()));
+
+  function autosave(d: Draft | null = draft): Promise<void> {
+    clearTimeout(timer);
+    if (!d) return chain;
+    chain = chain.then(async () => {
+      if (!d.series_id || wasUndone(d.group) || (!d.row && !hasWords(d))) return;
+      const f = fieldsOf(d);
+      const json = JSON.stringify(f);
+      if (json === sentOf.get(d.group)) return;
+      try {
+        await undoable(d.id ? "Changed meeting" : "Added meeting", async () => {
+          d.row = await saveMeeting(d.row, f);
+        }, d.group);
+        sentOf.set(d.group, json);
+        d.changed = true;
+        // the card behind the editor shows it too, once the editor closes
+        meetings = meetings.map((x) => (x.id === d.row ? { ...x, ...f } : x));
+        autosaved = { group: d.group, at: new Date().toTimeString().slice(0, 5) };
+      } catch (e) {
+        autosaved = { group: d.group, failed: (e as Error).message };
+      }
+    });
+    return chain;
+  }
+  /** Closing the editor, or opening another: what is in it is saved first. */
+  function leaveDraft() {
+    const d = draft;
+    if (!d) return;
+    draft = null;
+    autosave(d).then(() => { if (d.changed && !d.id) load(); });
+  }
+  /** Cancel: put the meeting back as it was when the editor opened (a new one: gone). */
+  async function cancelDraft() {
+    const d = draft!;
+    clearTimeout(timer);
+    await chain;
+    if (d.changed && !confirm(d.id
+      ? "Your changes have been saved as you typed. Put the meeting back as it was before you opened it?"
+      : "This meeting has been saved as you typed. Delete it?")) return;
+    if (draft === d) draft = null;
+    if (d.changed) await undoAction(d.group);
+  }
+
+  // back after a reload or an undo, or from another tab: the editor as you left it
+  try {
+    const kept = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as Draft | null;
+    if (kept?.group && !wasUndone(kept.group)) {
+      draft = kept;
+      selected = kept.series_id;
+      opened = true;
+    }
+  } catch { /* none kept */ }
+  $effect(() => {
+    if (!draft) {
+      try { localStorage.removeItem(DRAFT_KEY); } catch {}
+      return;
+    }
+    const all = JSON.stringify($state.snapshot(draft));
+    try { localStorage.setItem(DRAFT_KEY, all); } catch { /* the database copy still comes */ }
+    clearTimeout(timer);
+    timer = setTimeout(() => autosave(), WAIT_MS);
+  });
+  $effect(() => {
+    const now = () => { if (document.visibilityState === "hidden") autosave(); };
+    document.addEventListener("visibilitychange", now);
+    return () => document.removeEventListener("visibilitychange", now);
+  });
+  onDestroy(() => { autosave(); });
 
   // ---- the calendar entry: one of the day's meetings in Week, or a new one ----------------------
   let choices = $state<CalendarEntry[] | null>(null);
@@ -428,7 +522,7 @@
         <ul>
           {#each series as s (s.id)}
             <li>
-              <button class:sel={s.id === selected && !words.length} onclick={() => { selected = s.id; query = ""; opened = true; draft = null; }}>
+              <button class:sel={s.id === selected && !words.length} onclick={() => { selected = s.id; query = ""; opened = true; leaveDraft(); }}>
                 <span class="name">{s.name}</span>
                 <span class="muted small">{countOf(s.id)} · {lastMet(s.id) ? fmtDay(lastMet(s.id)!) : "none yet"}</span>
               </button>
@@ -525,6 +619,8 @@
 {#snippet card(m: Meeting, withSeries: boolean)}
   {#if draft?.id === m.id}
     {@render editor()}
+  {:else if draft && !draft.id && draft.row === m.id}
+    <!-- a new meeting, saved as you type: its editor is above -->
   {:else}
     <article class="meeting" class:ahead={upcoming(m)} class:flash={flash === m.id} data-meeting={m.id}>
       <div class="m-head">
@@ -643,8 +739,12 @@
         </label>
       {/each}
       <div class="buttons">
-        <button class="primary" type="submit">{draft.id ? "Save" : "Add meeting"}</button>
-        <button type="button" onclick={() => (draft = null)}>Cancel</button>
+        <button class="primary" type="submit">{draft.id ? "Save and close" : "Add meeting"}</button>
+        <button type="button" onclick={cancelDraft}>Cancel</button>
+        {#if autosaved?.group === draft.group}
+          {#if autosaved.failed}<span class="autosave failed" title={autosaved.failed}>Not saved yet (kept on this device; tries again as you type)</span>
+          {:else}<span class="autosave muted">Saved as you type · {autosaved.at}</span>{/if}
+        {:else}<span class="autosave muted">Saved as you type</span>{/if}
       </div>
     </form>
   {/if}
@@ -657,6 +757,8 @@
   .file-btn { border: 1px solid var(--rule); background: var(--panel); border-radius: var(--radius); padding: 0.45rem 0.9rem; cursor: pointer; font-family: var(--font-ui); font-size: 0.9rem; }
   .file-btn input { display: none; }
   .small { font-size: 0.8rem; }
+  .autosave { align-self: center; font-size: 0.8rem; }
+  .autosave.failed { color: var(--danger, #b00020); }
   .link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
   .panel { background: var(--panel); border-radius: var(--radius); padding: 0.9rem; display: grid; gap: 0.6rem; margin-bottom: 1rem; }
   .panel h2 { margin: 0; font-size: 1.1rem; }
