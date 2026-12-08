@@ -1198,6 +1198,18 @@
     else if (action === "copied") remember(`Copied the entry to ${when}`);
     else if (action === "deleted") remember(`Deleted the entry on ${when}`);
     else remember(`Changed the entry on ${when}`);
+    if (action === "updated") {
+      // a logged card shows on its own day, not the entry's: a new date takes the card along
+      // (joining the entry just saved, as one action)
+      const day = f.started_at.slice(0, 10);
+      try {
+        for (const s of slots.filter((x) => x.entry_id === id && x.planned_on !== day)) {
+          await saveSlot(s.id, { planned_on: day, sort_order: null });
+        }
+      } catch (e) {
+        error = (e as Error).message;
+      }
+    }
     panel = null;
     await load();
   }
