@@ -14,9 +14,9 @@
   import {
     loadAll, saveSeries, deleteSeries, saveMeeting, deleteMeeting, importLog, sendToWeek, parseTex, toTex, downloadTex,
     HEADINGS, isObservations, isAction, isOthers, isAgenda, tickField, linesOf, calendarBetween, calendarFor, addToCalendar,
-    notesOf, withNote, withoutNote, lineId,
+    notesOf, withNote, withoutNote, lineId, loadNotes, saveNote, deleteNote,
   } from "../lib/meetings";
-  import type { Series, Meeting, Section, ParsedLog, CalendarEntry } from "../lib/meetings";
+  import type { Series, Meeting, Section, ParsedLog, CalendarEntry, SeriesNote } from "../lib/meetings";
   import BackLink from "../lib/BackLink.svelte";
   import { linkParts, linkLabel } from "../lib/links";
   import { tick, onDestroy } from "svelte";
@@ -28,6 +28,8 @@
   let series = $state<Series[]>([]);
   let meetings = $state<Meeting[]>([]);
   let projects = $state<Project[]>([]);
+  let notes = $state<SeriesNote[]>([]); // notes on a series (0091)
+  let canNote = $state(true); // false until 0091 is run
   let missing = $state(false);
   let loading = $state(true);
   let error = $state("");
@@ -52,12 +54,14 @@
 
   async function load() {
     try {
-      const [all, p] = await Promise.all([loadAll(), loadProjects().catch(() => [] as Project[])]);
+      const [all, p, n] = await Promise.all([loadAll(), loadProjects().catch(() => [] as Project[]), loadNotes()]);
       missing = all === null;
       series = all?.series ?? [];
       meetings = all?.meetings ?? [];
       canLink = all?.canLink ?? true;
       projects = p;
+      notes = n ?? [];
+      canNote = n !== null;
       cal = await calendarFor([...new Set(meetings.map((m) => m.todo_id).filter((x): x is string => !!x))]).catch(() => new Map());
       if (!selected || !series.some((s) => s.id === selected)) selected = series[0]?.id ?? null;
       error = "";
@@ -124,6 +128,8 @@
     [m.title, m.people, m.met_on, fmtDay(m.met_on), seriesName(m.series_id), ...m.sections.flatMap((s) => [s.heading, s.body, ...Object.values(s.notes ?? {}).flat().map((n) => n.body)])]
       .join(" ").toLowerCase();
   const found = $derived(words.length ? meetings.filter((m) => words.every((w) => haystack(m).includes(w))) : []);
+  const noteHay = (n: SeriesNote) => [n.body, n.noted_on, fmtDay(n.noted_on), seriesName(n.series_id), "note"].join(" ").toLowerCase();
+  const foundNotes = $derived(words.length ? notes.filter((n) => words.every((w) => noteHay(n).includes(w))) : []);
 
   // ---- a series ----------------------------------------------------------------------
   let seriesForm = $state<{ id: string | null; name: string; project_id: string | null } | null>(null);
@@ -145,13 +151,41 @@
     }
   }
   function removeSeries(s: Series) {
-    const n = countOf(s.id);
-    if (!confirm(`Delete “${s.name}”${n ? ` and its ${n} ${n === 1 ? "meeting" : "meetings"}` : ""}? (Undo brings it back.)`)) return;
+    const n = countOf(s.id), k = notesIn(s.id).length;
+    const what = [n ? `${n} ${n === 1 ? "meeting" : "meetings"}` : "", k ? `${k} ${k === 1 ? "note" : "notes"}` : ""].filter(Boolean).join(" and ");
+    if (!confirm(`Delete “${s.name}”${what ? ` and its ${what}` : ""}? (Undo brings it back.)`)) return;
     act("Deleted meeting series", () => deleteSeries(s.id));
   }
   function exportSeries(s: Series) {
     downloadTex(`${s.name.replace(/[\\/:*?"<>|]/g, "")}.tex`, toTex(s, ofSeries(s.id)));
   }
+
+  // ---- a note on the series: a few dated words that are not a meeting (0091) ----------------------
+  const notesIn = (id: string) => notes.filter((n) => n.series_id === id);
+  let noteForm = $state<{ id: string | null; series_id: string; noted_on: string; body: string } | null>(null);
+  async function editSeriesNote(n: SeriesNote | null) {
+    noteForm = n ? { id: n.id, series_id: n.series_id, noted_on: n.noted_on, body: n.body }
+      : { id: null, series_id: selected ?? "", noted_on: today(), body: "" };
+    await tick();
+    document.querySelector<HTMLTextAreaElement>(".note-panel textarea")?.focus();
+  }
+  async function keepSeriesNote() {
+    const f = noteForm!;
+    const body = f.body.trim();
+    if (!body || !f.series_id) return;
+    if (await act(f.id ? "Changed a note on a series" : "Added a note on a series",
+      () => saveNote(f.id, { series_id: f.series_id, noted_on: f.noted_on || today(), body }))) noteForm = null;
+  }
+  function removeSeriesNote(n: SeriesNote) {
+    if (!confirm(`Delete the note of ${fmtDay(n.noted_on)}? (Undo brings it back.)`)) return;
+    act("Deleted a note on a series", () => deleteNote(n.id));
+  }
+  /** The series' past meetings and its notes, newest first (a note before a meeting on the same day). */
+  type Entry = { m: Meeting; n?: undefined } | { n: SeriesNote; m?: undefined };
+  const timeline = (id: string): Entry[] => [
+    ...ofSeries(id).filter((m) => !upcoming(m)).map((m) => ({ e: { m } as Entry, at: m.met_on, k: 0 })),
+    ...notesIn(id).map((n) => ({ e: { n } as Entry, at: n.noted_on, k: 1 })),
+  ].sort((a, b) => b.at.localeCompare(a.at) || b.k - a.k).map((x) => x.e);
 
   // ---- a meeting -----------------------------------------------------------------------
   type Draft = {
@@ -544,16 +578,18 @@
       <div class="detail">
         <button class="back" onclick={() => { opened = false; query = ""; }}>← All series</button>
         {#if words.length}
-          <h2>{found.length} {found.length === 1 ? "meeting" : "meetings"} with “{query.trim()}”</h2>
+          <h2>{found.length} {found.length === 1 ? "meeting" : "meetings"}{foundNotes.length ? ` and ${foundNotes.length} ${foundNotes.length === 1 ? "note" : "notes"}` : ""} with “{query.trim()}”</h2>
           {#each found as m (m.id)}{@render card(m, true)}{/each}
+          {#each foundNotes as n (n.id)}{@render noteCard(n, true)}{/each}
         {:else if current}
           <div class="series-head">
             <div>
               <h2>{current.name}</h2>
-              <span class="muted small">{countOf(current.id)} {countOf(current.id) === 1 ? "meeting" : "meetings"}{current.project_id ? ` · ${projectName(current.project_id)}` : ""}</span>
+              <span class="muted small">{countOf(current.id)} {countOf(current.id) === 1 ? "meeting" : "meetings"}{notesIn(current.id).length ? ` · ${notesIn(current.id).length} ${notesIn(current.id).length === 1 ? "note" : "notes"}` : ""}{current.project_id ? ` · ${projectName(current.project_id)}` : ""}</span>
             </div>
             <span class="tools">
               <button class="primary" onclick={() => newMeeting()}>+ Meeting</button>
+              {#if canNote}<button onclick={() => editSeriesNote(null)} title="A few dated words on the series that are not a meeting: an impression of a student's work while reviewing it, say">+ Note</button>{/if}
               <button onclick={() => exportSeries(current)} title="Download as a .tex file, laid out as your logs are">Export .tex</button>
               <button onclick={() => editSeries(current)}>Edit</button>
               <button class="del" onclick={() => removeSeries(current)}>Delete</button>
@@ -606,6 +642,7 @@
             </div>
           {/if}
 
+          {#if noteForm && !noteForm.id}{@render noteEditor()}{/if}
           {#if draft && !draft.id}{@render editor()}{/if}
           {@const ahead = ofSeries(current.id).filter(upcoming).sort((a, b) => a.met_on.localeCompare(b.met_on))}
           {#if ahead.length}
@@ -613,8 +650,10 @@
             {#each ahead as m (m.id)}{@render card(m, false)}{/each}
             {#if ofSeries(current.id).length > ahead.length}<h3 class="group">Past</h3>{/if}
           {/if}
-          {#each ofSeries(current.id).filter((m) => !upcoming(m)) as m (m.id)}{@render card(m, false)}{/each}
-          {#if !countOf(current.id) && !draft}
+          {#each timeline(current.id) as e (e.m?.id ?? e.n!.id)}
+            {#if e.m}{@render card(e.m, false)}{:else}{@render noteCard(e.n!, false)}{/if}
+          {/each}
+          {#if !countOf(current.id) && !notesIn(current.id).length && !draft && !noteForm}
             <p class="muted">No meetings in this series yet.</p>
           {/if}
         {:else if series.length}
@@ -696,6 +735,44 @@
         {/if}
       {/each}
     </article>
+  {/if}
+{/snippet}
+
+{#snippet noteCard(n: SeriesNote, withSeries: boolean)}
+  {#if noteForm?.id === n.id}
+    {@render noteEditor()}
+  {:else}
+  <article class="meeting series-note">
+    <div class="m-head">
+      <span class="date">{fmtDay(n.noted_on)}</span>
+      <span class="note-tag">📝 Note</span>
+      {#if withSeries}<button class="link small" onclick={() => { selected = n.series_id; query = ""; }}>{seriesName(n.series_id)}</button>{/if}
+      <span class="tools">
+        <button class="mini" onclick={() => { if (withSeries) { selected = n.series_id; query = ""; } editSeriesNote(n); }}>Edit</button>
+        <button class="mini del" onclick={() => removeSeriesNote(n)}>Delete</button>
+      </span>
+    </div>
+    <div class="body">{@html rich(n.body)}</div>
+  </article>
+  {/if}
+{/snippet}
+
+{#snippet noteEditor()}
+  {#if noteForm}
+    <form class="panel note-panel" onsubmit={(ev) => { ev.preventDefault(); keepSeriesNote(); }}>
+      <div class="row">
+        <label>Date <input type="date" bind:value={noteForm.noted_on} required /></label>
+        <span class="muted small hint">A note on {seriesName(noteForm.series_id)}, not a meeting: shown among its meetings, by date</span>
+      </div>
+      <textarea rows="3" bind:value={noteForm.body} aria-label="Note"
+                placeholder="e.g. Read the draft of chapter 2: the method is clear now, the results still thin"
+                onkeydown={(ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); keepSeriesNote(); } else if (ev.key === "Escape") noteForm = null; }}></textarea>
+      <div class="buttons">
+        <button class="primary" type="submit" disabled={!noteForm.body.trim()}>{noteForm.id ? "Save" : "Add note"}</button>
+        <button type="button" onclick={() => (noteForm = null)}>Cancel</button>
+        <span class="autosave muted">Ctrl+Enter adds it, Esc cancels</span>
+      </div>
+    </form>
   {/if}
 {/snippet}
 
@@ -845,6 +922,12 @@
   .meeting-form .row label:first-child { width: 10rem; }
   .meeting-form .grow { flex: 1; min-width: 12rem; }
   .sec-edit { display: grid; gap: 0.2rem; }
+  .series-note { gap: 0.25rem; }
+  .series-note .body { font-style: italic; color: var(--ink-soft); }
+  .note-tag { font-family: var(--font-ui); font-size: 0.75rem; color: var(--ink-soft); }
+  .note-panel .row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; }
+  .note-panel .row label { width: 10rem; }
+  .note-panel .hint { padding-bottom: 0.45rem; }
   .sec-head { font-family: var(--font-ui); font-size: 0.82rem; font-weight: 600; color: var(--ink-soft); }
 
   textarea { color: var(--ink); resize: vertical; field-sizing: content; min-height: 2.6rem; }

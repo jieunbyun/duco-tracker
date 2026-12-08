@@ -180,6 +180,25 @@ export async function saveMeeting(id: string | null, fields: Partial<MeetingFiel
 export async function deleteMeeting(id: string): Promise<void> {
   await check(supabase.from("meeting").delete().eq("id", id));
 }
+// ---- notes on a series (0091): a few dated words that are not a meeting -------------------------
+export type SeriesNote = { id: string; series_id: string; noted_on: string; body: string; created_at: string };
+/** Every note on every series, newest first; null until 0091 is run. */
+export async function loadNotes(): Promise<SeriesNote[] | null> {
+  const r = await supabase.from("meeting_note").select("id,series_id,noted_on,body,created_at")
+    .order("noted_on", { ascending: false }).order("created_at", { ascending: false });
+  if (r.error) {
+    if (missing(r.error.code)) return null;
+    throw new Error(r.error.message);
+  }
+  return r.data as SeriesNote[];
+}
+export async function saveNote(id: string | null, fields: Pick<SeriesNote, "series_id" | "noted_on" | "body">): Promise<void> {
+  if (id) await check(supabase.from("meeting_note").update(fields).eq("id", id));
+  else await check(supabase.from("meeting_note").insert(fields));
+}
+export async function deleteNote(id: string): Promise<void> {
+  await check(supabase.from("meeting_note").delete().eq("id", id));
+}
 /** A whole log at once: the series and all its meetings. */
 export async function importLog(log: ParsedLog): Promise<string> {
   const id = await saveSeries(null, { name: log.name, headings: log.headings });

@@ -430,7 +430,10 @@
       <em>Cancel</em> puts the meeting back as it was when you opened it (a new one is deleted), and one Undo does the same
       afterwards. Ticking one of <em>My actions</em> opens a box for a
       comment on how it went (Enter adds it, <em>Skip</em> or Esc leaves it), and <em>comment</em> beside any of them adds
-      one later: each shows under its action, dated, newest first (✕ deletes it), as on a Logbook action. A web address shows as a short <em>link</em> (the address on hover), or write [text](https://…) to name it. Meetings still to come are
+      one later: each shows under its action, dated, newest first (✕ deletes it), as on a Logbook action. A web address shows as a short <em>link</em> (the address on hover), or write [text](https://…) to name it. <em>+ Note</em>, beside
+      <em>+ Meeting</em>, keeps a few dated words on the series that are not a meeting — an impression of a student's work
+      while you review it, say: it shows 📝 among the series' meetings by its date (Edit, Delete), and the search finds it
+      (Ctrl+Enter adds it). Meetings still to come are
       listed first, under <em>Coming up</em>, soonest first. A meeting can be tied to its entry on the Week calendar
       (<em>Link to the calendar…</em> in its form: one of that day's meetings, or <em>+ Add to the calendar</em> with
       its times); its <em>📅 date and time ›</em> then opens that week with the meeting picked out, and
