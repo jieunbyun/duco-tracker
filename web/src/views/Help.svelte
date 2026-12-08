@@ -47,6 +47,12 @@
       press ↑ ↓ on it) to rearrange them. Develop one with <em>+ Note</em> — as many notes as you like, each dated,
       listed under it. Click an idea or a note to edit it. Turn an idea into a to-do, mark it done once thought
       through, cancel it (it stays on the list, struck through, until you restore or delete it), or delete it.
+      <em>Keep in mind</em>, under Reminders, is a free note for the week on screen — what to have in mind this
+      week: a deadline coming, who is away, what matters most. Click it to write or change it; it is saved as you
+      type (and kept on this device meanwhile), Esc or Ctrl+Enter closes it, and one round of writing is one Undo.
+      Each week has its own: going back to an earlier week shows what you noted then. A week without one offers
+      to bring forward the latest earlier week's, to start from. Emptied, it is deleted. Yours alone. Needs
+      <code>0092_week_note.sql</code>.
       <em>Meetings</em> have a day and clock times (add them by hand, repeat weekly, or import
       invites from an <code>.ics</code> file). <em>To-dos</em> belong to the week and can be planned onto one or
       more days; mark them must-do or flexible. A web address in a to-do's note shows as a short

@@ -28,6 +28,7 @@
   import { agendasFor } from "../lib/meetings";
   import BackLink from "../lib/BackLink.svelte";
   import ReminderList from "../lib/ReminderList.svelte";
+  import WeekNote from "../lib/WeekNote.svelte";
   import RemindButton from "../lib/RemindButton.svelte";
   import { tick } from "svelte";
   import type { Tidy } from "../lib/tidy";
@@ -1940,6 +1941,7 @@
     <label class="toggle"><input type="checkbox" bind:checked={showLogged} /> Show logged time</label>
   </div>
   <ReminderList onweek={openFromReminder} />
+  {#key start}<WeekNote week={start} />{/key}
   <div class="outlook-bar">
     {#if feed?.ics_url}
       <span class="muted">Outlook · {syncing ? "syncing…" : syncedAt(feed)}{syncNote ? ` · ${syncNote}` : ""}</span>
