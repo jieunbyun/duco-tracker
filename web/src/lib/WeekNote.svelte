@@ -57,9 +57,11 @@
       const was = d.id;
       try {
         await undoable(!d.body.trim() ? "Cleared the note for the week" : was ? "Changed the note for the week" : "Added a note for the week",
-          async () => { d.id = await saveWeekNote(d.id, d.week, d.body); }, d.group);
+          async () => {
+            note = await saveWeekNote(d.id, d.week, d.body);
+            d.id = note?.id ?? null;
+          }, d.group);
         d.sent = d.body;
-        note = d.id ? { id: d.id, week_on: d.week, body: d.body } : null;
         status = { at: new Date().toTimeString().slice(0, 5) };
       } catch (e) {
         status = { failed: (e as Error).message };
@@ -105,6 +107,12 @@
       close();
     }
   }
+  /** The day the note was first written: "8 Dec", with the year when it is not this year's. */
+  function written(at: string): string {
+    const d = new Date(at);
+    return d.toLocaleDateString("en-GB", d.getFullYear() === new Date().getFullYear()
+      ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+  }
   const rows = $derived(Math.max(3, Math.min(14, (draft?.body.split("\n").length ?? 0) + 1)));
 </script>
 
@@ -126,10 +134,11 @@
         </span>
       </div>
     {:else if note}
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-      <p class="body" title="Click to change" onclick={(e) => { if (!(e.target as HTMLElement).closest("a")) edit(); }}>
-        {#each linkParts(note.body) as p, i (i)}{#if p.url}<a href={p.url} target="_blank" rel="noopener">{linkLabel(p.url)}</a>{:else}{p.text}{/if}{/each}
-      </p>
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div class="note" title="Click to change" onclick={(e) => { if (!(e.target as HTMLElement).closest("a")) edit(); }}>
+        <span class="when muted" title="Written {written(note.created_at)}">{written(note.created_at)}</span>
+        <p class="body">{#each linkParts(note.body) as p, i (i)}{#if p.url}<a href={p.url} target="_blank" rel="noopener">{linkLabel(p.url)}</a>{:else}{p.text}{/if}{/each}</p>
+      </div>
     {:else}
       <div class="empty">
         <button class="link" onclick={() => edit()}>+ Note for this week</button>
@@ -146,8 +155,17 @@
   .keep { margin: 0 0 1rem; padding: 0.5rem 0.75rem; border: 1px solid var(--rule); border-left: 3px solid var(--accent);
     border-radius: var(--radius); background: var(--panel); font-family: var(--font-ui); font-size: 0.86rem; }
   h2 { font-size: 1.05rem; margin: 0 0 0.3rem; font-family: var(--font); }
-  .body { margin: 0; white-space: pre-wrap; cursor: text; line-height: 1.45; }
-  .body:hover { background: var(--bg-soft, rgba(127, 127, 127, 0.06)); }
+  /* the date in a column of its own at the left; on a phone, at the start of the first line, so the
+     text keeps the whole width */
+  .note { display: flex; align-items: baseline; gap: 0.6rem; cursor: text; line-height: 1.45; }
+  .note:hover { background: var(--bg-soft, rgba(127, 127, 127, 0.06)); }
+  .when { flex: none; font-size: 0.78rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .body { flex: 1 1 auto; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  @media (max-width: 48rem) {
+    .note { display: block; }
+    .when { display: inline; margin-right: 0.45rem; }
+    .body { display: inline; }
+  }
   textarea { width: 100%; box-sizing: border-box; font: inherit; line-height: 1.45; resize: vertical; }
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 0.3rem; }
   .empty { display: flex; flex-wrap: wrap; gap: 1rem; }

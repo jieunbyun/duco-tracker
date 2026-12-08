@@ -2,9 +2,9 @@
 // One per week, keyed by the week's first day; emptied, it is deleted.
 import { supabase } from "./supabase";
 
-export type WeekNote = { id: string; week_on: string; body: string };
+export type WeekNote = { id: string; week_on: string; body: string; created_at: string };
 
-const COLS = "id,week_on,body";
+const COLS = "id,week_on,body,created_at";
 const missing = (code?: string) => code === "PGRST205" || code === "42P01";
 
 /** This week's note, and the latest note of an earlier week (to bring forward); null until 0092 is run. */
@@ -22,8 +22,8 @@ export async function loadWeekNote(week: string): Promise<{ note: WeekNote | nul
   return { note: a.data as WeekNote | null, earlier: b.data as WeekNote | null };
 }
 
-/** Save the week's note as it now reads; its id, or null once emptied (and so deleted). */
-export async function saveWeekNote(id: string | null, week: string, body: string): Promise<string | null> {
+/** Save the week's note as it now reads; the row, or null once emptied (and so deleted). */
+export async function saveWeekNote(id: string | null, week: string, body: string): Promise<WeekNote | null> {
   if (!body.trim()) {
     if (id) {
       const r = await supabase.from("week_note").delete().eq("id", id);
@@ -32,9 +32,9 @@ export async function saveWeekNote(id: string | null, week: string, body: string
     return null;
   }
   const r = id
-    ? await supabase.from("week_note").update({ body }).eq("id", id).select("id").single()
+    ? await supabase.from("week_note").update({ body }).eq("id", id).select(COLS).single()
     // one written meanwhile in another tab or window is taken over, not refused
-    : await supabase.from("week_note").upsert({ week_on: week, body }, { onConflict: "user_id,week_on" }).select("id").single();
+    : await supabase.from("week_note").upsert({ week_on: week, body }, { onConflict: "user_id,week_on" }).select(COLS).single();
   if (r.error) throw new Error(r.error.message);
-  return (r.data as { id: string }).id;
+  return r.data as WeekNote;
 }

@@ -48,7 +48,7 @@
       listed under it. Click an idea or a note to edit it. Turn an idea into a to-do, mark it done once thought
       through, cancel it (it stays on the list, struck through, until you restore or delete it), or delete it.
       <em>Keep in mind</em>, under Reminders, is a free note for the week on screen — what to have in mind this
-      week: a deadline coming, who is away, what matters most. Click it to write or change it; it is saved as you
+      week: a deadline coming, who is away, what matters most — the day it was first written at its front. Click it to write or change it; it is saved as you
       type (and kept on this device meanwhile), Esc or Ctrl+Enter closes it, and one round of writing is one Undo.
       Each week has its own: going back to an earlier week shows what you noted then. A week without one offers
       to bring forward the latest earlier week's, to start from. Emptied, it is deleted. Yours alone. Needs
