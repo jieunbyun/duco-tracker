@@ -89,6 +89,7 @@
   // ---- duration -------------------------------------------------------------
   /** started/ended for a day and two clock times; 00:00 as an end means midnight. */
   function stamps(day: string): { started_at: string; ended_at: string | null } | string {
+    if (!day) return "Give a date.";
     if (!start) return "Give a start time.";
     const started_at = `${day}T${start}:00+00:00`;
     if (mode === "minutes") return { started_at, ended_at: null };
@@ -181,7 +182,9 @@
   }
 </script>
 
-<form class="entry" onsubmit={save}>
+<!-- novalidate: the browser's own check would refuse a time off the 5-minute step or minutes off
+     1, 6, 11, … (step counts from min) and quietly not save; fields() checks what matters -->
+<form class="entry" onsubmit={save} novalidate>
   <label>
     Category
     <select bind:value={category_id} onchange={onCategory}>
