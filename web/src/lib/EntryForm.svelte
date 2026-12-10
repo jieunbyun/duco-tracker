@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import { saveEntry, deleteEntry, saveProject, saveMilestone } from "./data";
   import type { Taxonomy, Project, TimeEntry, TimeEntryFields } from "./data";
-  import { addDays } from "./dates";
+  import { addDays, today } from "./dates";
   import { LIVE_STATUSES } from "./horizon";
   import ActionsInline from "./ActionsInline.svelte";
   import { stepSummary } from "./actions";
@@ -54,7 +54,22 @@
   let is_core = $state(e0 ? e0.is_core : init.defaults.isCore ?? false);
   let busy = $state(false);
   let error = $state("");
-  let copyTo = $state(e0 ? e0.started_at.slice(0, 10) : "");
+  // Copy to date: a small pop-up, opened on today with the calendar showing
+  let copyTo = $state("");
+  let copying = $state(false);
+  function openCopy() {
+    copyTo = today();
+    error = "";
+    copying = true;
+  }
+  function showCalendar(input: HTMLInputElement) {
+    input.focus();
+    try { input.showPicker(); } catch { /* older browsers: the field is there to click */ }
+  }
+  function copyKeys(e: KeyboardEvent) {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); copying = false; }
+    else if (e.key === "Enter") { e.preventDefault(); duplicate(); }
+  }
   // what this session did to the project's action items, added to the note on saving
   let log = $state<ActionStep[]>([]);
 
@@ -254,8 +269,15 @@
     {#if oncancel}<button type="button" onclick={oncancel} disabled={busy}>Cancel</button>{/if}
     {#if e0}
       <span class="copy">
-        <input type="date" bind:value={copyTo} aria-label="Copy to date" />
-        <button type="button" onclick={duplicate} disabled={busy}>Copy to date</button>
+        <button type="button" onclick={openCopy} disabled={busy} aria-expanded={copying}>Copy to date…</button>
+        {#if copying}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <div class="copy-pop" role="dialog" aria-label="Copy to date" tabindex="-1" onkeydown={copyKeys}>
+            <input type="date" bind:value={copyTo} aria-label="Copy to date" use:showCalendar />
+            <button type="button" class="primary" onclick={duplicate} disabled={busy}>Copy</button>
+            <button type="button" onclick={() => (copying = false)} disabled={busy}>Cancel</button>
+          </div>
+        {/if}
       </span>
       <button type="button" class="danger" onclick={remove} disabled={busy}>Delete</button>
     {/if}
@@ -288,12 +310,20 @@
   .check { display: flex; align-items: center; gap: 0.45rem; color: var(--ink); font-size: 0.9rem; }
   .check input { width: auto; }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-  .copy { display: inline-flex; gap: 0.35rem; margin-left: auto; }
-  .copy input { width: 10rem; }
+  .copy { position: relative; margin-left: auto; }
+  .copy-pop {
+    position: absolute; right: 0; bottom: calc(100% + 0.4rem); z-index: 5;
+    display: flex; gap: 0.35rem; align-items: center;
+    padding: 0.6rem; background: var(--paper);
+    border: 1px solid var(--rule, currentColor); border-radius: var(--radius);
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.15);
+  }
+  .copy-pop input { width: 10rem; }
   .danger { color: var(--danger); }
   @media (max-width: 40rem) {
     .when { grid-template-columns: 1fr 1fr; }
     .when > label:first-child, .mode, .duration { grid-column: 1 / -1; }
     .copy { margin-left: 0; }
+    .copy-pop { right: auto; left: 0; }
   }
 </style>
