@@ -157,6 +157,24 @@
     return { input, output, both, unset: totals.logged - both, inPct: both ? (100 * input) / both : 0 };
   });
   const inPctOf = (w: { input: number; marked: number }) => (w.marked ? (100 * w.input) / w.marked : 0);
+  // Core and Input drawn to one scale, each against its own target, so their target ticks line up:
+  // `at` is where every target sits (as a % of the track), and a bar runs to (its value / its target) × at.
+  // Without a core target, Core keeps hours to scale and Input its share.
+  const rowScale = $derived.by(() => {
+    if (!(coreTarget > 0)) return null;
+    const at = 100 / Math.max(1, totals.core / coreTarget, flowSplit.inPct / INPUT_TARGET);
+    return { at, core: (at * totals.core) / coreTarget, input: (at * flowSplit.inPct) / INPUT_TARGET };
+  });
+  const weekScale = $derived.by(() => {
+    if (!coreWeekly) return null;
+    const ratios = coreWeeks.flatMap((w) => [w.target > 0 ? w.hours / w.target : 0, w.marked ? inPctOf(w) / INPUT_TARGET : 0]);
+    return 100 / Math.max(1, ...ratios);
+  });
+  const coreHeight = (w: { hours: number; target: number }) =>
+    weekScale !== null && w.target > 0 ? (weekScale * w.hours) / w.target : (100 * w.hours) / coreMax;
+  const inputHeight = (w: { input: number; marked: number }) =>
+    weekScale !== null ? (weekScale * inPctOf(w)) / INPUT_TARGET : inPctOf(w);
+  const inputTickAt = $derived(weekScale ?? INPUT_TARGET);
   const points = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x))} pts`;
 
   // ---- composition drill-down -------------------------------------------
@@ -330,8 +348,8 @@
         <div class="plan-row" title={`Core: ${fmtHours(totals.core)} logged, target ${fmtHours(coreTarget)}`}>
           <span class="name">Core</span>
           <div class="track" aria-hidden="true">
-            <div class="bar core-bar" style:width={`${(100 * totals.core) / Math.max(1, totals.core, coreTarget)}%`}></div>
-            {#if coreTarget > 0}<div class="tick" style:left={`${(100 * coreTarget) / Math.max(1, totals.core, coreTarget)}%`}></div>{/if}
+            <div class="bar core-bar" style:width={`${rowScale ? rowScale.core : (100 * totals.core) / Math.max(1, totals.core, coreTarget)}%`}></div>
+            {#if coreTarget > 0}<div class="tick" style:left={`${rowScale ? rowScale.at : (100 * coreTarget) / Math.max(1, totals.core, coreTarget)}%`}></div>{/if}
           </div>
           <span class="value">
             <strong>{fmtHours(totals.core)}</strong> of {fmtHours(coreTarget)}
@@ -343,8 +361,8 @@
       <div class="plan-row" title={`Input: ${fmtHours(flowSplit.input)} of ${fmtHours(flowSplit.both)} marked, target ${INPUT_TARGET}%`}>
         <span class="name">Input</span>
         <div class="track" aria-hidden="true">
-          {#if flowSplit.both > 0}<div class="bar input-bar" style:width={`${flowSplit.inPct}%`}></div>{/if}
-          <div class="tick" style:left={`${INPUT_TARGET}%`}></div>
+          {#if flowSplit.both > 0}<div class="bar input-bar" style:width={`${rowScale ? rowScale.input : flowSplit.inPct}%`}></div>{/if}
+          <div class="tick" style:left={`${rowScale ? rowScale.at : INPUT_TARGET}%`}></div>
         </div>
         <span class="value">
           {#if flowSplit.both > 0}
@@ -365,12 +383,12 @@
           <div class="wk" title={`Week of ${w.label}: ${fmtHours(w.hours)} core${w.target ? ` of ${fmtHours(w.target)} (${diff(w.hours, w.target)})` : ""}; input ${w.marked ? `${Math.round(inPctOf(w))}% of ${fmtHours(w.marked)} marked` : "— nothing marked"}${w.partial ? " (part week)" : ""}`}>
             <div class="wk-pair">
               <div class="wk-col">
-                <div class="wk-bar" class:met={w.target > 0 && w.hours >= w.target} style:height={`${(100 * w.hours) / coreMax}%`}></div>
-                {#if w.target > 0}<div class="wk-tick" style:bottom={`${(100 * w.target) / coreMax}%`}></div>{/if}
+                <div class="wk-bar" class:met={w.target > 0 && w.hours >= w.target} style:height={`${coreHeight(w)}%`}></div>
+                {#if w.target > 0}<div class="wk-tick" style:bottom={`${weekScale ?? (100 * w.target) / coreMax}%`}></div>{/if}
               </div>
               <div class="wk-col">
-                {#if w.marked}<div class="wk-bar input" class:met={inPctOf(w) >= INPUT_TARGET} style:height={`${inPctOf(w)}%`}></div>{/if}
-                <div class="wk-tick" style:bottom={`${INPUT_TARGET}%`}></div>
+                {#if w.marked}<div class="wk-bar input" class:met={inPctOf(w) >= INPUT_TARGET} style:height={`${inputHeight(w)}%`}></div>{/if}
+                <div class="wk-tick" style:bottom={`${inputTickAt}%`}></div>
               </div>
             </div>
             <span class="wk-h"><span>{w.hours ? Math.round(w.hours) : ""}</span><span class="in">{w.marked ? `${Math.round(inPctOf(w))}%` : ""}</span></span>
@@ -378,7 +396,7 @@
           </div>
         {/each}
       </div>
-      <p class="legend muted"><span class="key core"></span> core hours <span class="key input"></span> input share (0–100%)</p>
+      <p class="legend muted"><span class="key core"></span> core hours <span class="key input"></span> input share{weekScale !== null ? " — each against its own target, so the ticks line up" : " (0–100%)"}</p>
     {/if}
 
     <!-- Plan vs actual -->
