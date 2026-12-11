@@ -319,8 +319,9 @@
     <dt>Time</dt>
     <dd>
       Where the time went over a period: hours against target per area, and a breakdown you can click into — all
-      work › area › category › project › milestone. Under Core hours, Input vs output: of the hours you marked 📥 Input
-      or 📤 Output on the entry (click the chosen one again to leave it unset), how they split, as a bar and a ratio.
+      work › area › category › project › milestone. Under Core hours, Input: of the hours you marked 📥 Input or 📤 Output
+      on the entry (click the chosen one again to leave it unset), the share that was input, against a target of 70% —
+      a bar below Core's, and beside each week's core bar a second bar for that week's share.
     </dd>
 
     <dt>Reading</dt>
