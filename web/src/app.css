@@ -19,6 +19,9 @@
   --series-3: #1baf7a;
   --series-4: #eda100;
   --track: #ebe8e0;
+  /* Input / Output on a time entry (0094): Week's log and Time's input bar */
+  --flow-input: var(--series-3);
+  --flow-output: var(--series-2);
   --font: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
   color-scheme: light;

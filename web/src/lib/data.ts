@@ -621,6 +621,17 @@ export async function loadCoreTarget(): Promise<number | null | undefined> {
   const v = (data as { core_weekly_hours: number | string | null } | null)?.core_weekly_hours;
   return v === null || v === undefined ? null : Number(v);
 }
+/** Your target for the input share on Time, in percent; 70 by default, undefined before 0095 is run. */
+export const INPUT_TARGET_DEFAULT = 70;
+export async function loadInputTarget(): Promise<number | undefined> {
+  const { data, error } = await supabase.from("user_setting").select("input_target_pct").maybeSingle();
+  if (error) return undefined;
+  const v = (data as { input_target_pct: number | string | null } | null)?.input_target_pct;
+  return v === null || v === undefined ? INPUT_TARGET_DEFAULT : Number(v);
+}
+export async function saveInputTarget(pct: number): Promise<void> {
+  await check(supabase.from("user_setting").update({ input_target_pct: pct }).not("user_id", "is", null));
+}
 export async function saveCoreTarget(hours: number | null): Promise<void> {
   await check(supabase.from("user_setting").update({ core_weekly_hours: hours }).not("user_id", "is", null));
 }

@@ -266,7 +266,7 @@
   <label class="check"><input type="checkbox" bind:checked={is_core} /> 🎯 Core session</label>
   <div class="flow" role="group" aria-label="Input or output">
     {#each [["input", "📥 Input"], ["output", "📤 Output"]] as [v, text] (v)}
-      <button type="button" class:on={flow === v} aria-pressed={flow === v}
+      <button type="button" class="flow-{v}" class:on={flow === v} aria-pressed={flow === v}
               title={flow === v ? "Click again to leave it unset" : v === "input" ? "Taking in: reading, learning, listening" : "Putting out: writing, building, teaching, deciding"}
               onclick={() => (flow = flow === v ? null : (v as Flow))}>{text}</button>
     {/each}
@@ -322,7 +322,9 @@
   .flow button { font-size: 0.85rem; padding: 0.4rem 0.75rem; border-radius: 0; }
   .flow button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
   .flow button:last-child { border-radius: 0 var(--radius) var(--radius) 0; border-left: none; }
-  .flow button.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  .flow button.on { color: var(--paper); }
+  .flow button.flow-input.on { background: var(--flow-input); border-color: var(--flow-input); }
+  .flow button.flow-output.on { background: var(--flow-output); border-color: var(--flow-output); }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
   .copy { position: relative; margin-left: auto; }
   .copy-pop {

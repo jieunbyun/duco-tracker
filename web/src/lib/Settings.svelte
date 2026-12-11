@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { saveSettings, saveTargets, targetOn, loadCoreTarget, saveCoreTarget } from "./data";
+  import { saveSettings, saveTargets, targetOn, loadCoreTarget, saveCoreTarget, loadInputTarget, saveInputTarget, INPUT_TARGET_DEFAULT } from "./data";
   import type { Taxonomy } from "./data";
   import { today, weekStart } from "./dates";
 
@@ -27,6 +27,10 @@
   let core = $state<number | null | undefined>(undefined);
   let core0: number | null | undefined = undefined;
   loadCoreTarget().then((v) => (core = core0 = v));
+  // the input-share target, in percent (undefined: not available before 0095 is run)
+  let inputPct = $state<number | undefined>(undefined);
+  let inputPct0: number | undefined = undefined;
+  loadInputTarget().then((v) => (inputPct = inputPct0 = v));
 
   const changed = $derived(
     targets.some((r) => {
@@ -44,6 +48,10 @@
       if (core !== undefined && core0 !== undefined) {
         const v = core === null || Number.isNaN(core) ? null : core;
         if (v !== core0) await saveCoreTarget(v);
+      }
+      if (inputPct !== undefined && inputPct0 !== undefined) {
+        const v = inputPct === null || Number.isNaN(inputPct) ? INPUT_TARGET_DEFAULT : Math.min(100, Math.max(0, inputPct));
+        if (v !== inputPct0) await saveInputTarget(v);
       }
       if (changed) {
         await saveTargets(targets.map((r) => ({
@@ -70,6 +78,11 @@
     {#if core !== undefined}
       <label title="Hours flagged core, counted over every day of the week">Core hours per week (target)
         <input type="number" min="0" max="168" step="0.5" bind:value={core} />
+      </label>
+    {/if}
+    {#if inputPct !== undefined}
+      <label title="Of the hours marked Input or Output, the share you aim to have as input (Time › Core hours)">Input share target (%)
+        <input type="number" min="0" max="100" step="1" bind:value={inputPct} />
       </label>
     {/if}
   </div>

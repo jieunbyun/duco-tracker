@@ -2048,7 +2048,8 @@
 
         {#if showLogged}
           {#each entriesOn(d) as e (e.id)}
-            <button class="entry" title={e.description ?? "Edit this entry"} onclick={() => openEntry(e, d)}>
+            <button class="entry" class:input={e.flow === "input"} class:output={e.flow === "output"}
+                    title={`${e.flow === "input" ? "📥 Input · " : e.flow === "output" ? "📤 Output · " : ""}${e.description ?? "Edit this entry"}`} onclick={() => openEntry(e, d)}>
               <span class="time">{e.ended_at ? `${e.started_at.slice(11, 16)}–${e.ended_at.slice(11, 16)}` : `${e.manual_minutes} min`}</span>
               {e.is_core ? "🎯 " : ""}{label(e)}
             </button>
@@ -3004,6 +3005,10 @@
     color: var(--ink-soft);
   }
   .entry:hover { background: var(--paper); color: var(--ink); }
+  /* Input / Output: a coloured stripe down the left of the logged entry */
+  .entry.input, .entry.output { border-left: 3px solid; border-radius: 0 4px 4px 0; padding-left: 0.3rem; }
+  .entry.input { border-left-color: var(--flow-input); }
+  .entry.output { border-left-color: var(--flow-output); }
   .cv-btn { margin-top: 0.9rem; font-size: 0.82rem; }
   .entry-more { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .cv-add { margin-top: 1rem; border-top: 1px solid var(--rule); padding-top: 0.8rem; }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { loadTaxonomy, loadEntryHours, targetOn, fmtHours, loadCoreTarget } from "../lib/data";
+  import { loadTaxonomy, loadEntryHours, targetOn, fmtHours, loadCoreTarget, loadInputTarget, INPUT_TARGET_DEFAULT } from "../lib/data";
   import type { Taxonomy, EntryHours } from "../lib/data";
   import { PRESETS, presetRange, addDays, today, daysIn, fmtDay, weekStart } from "../lib/dates";
   import type { Preset, Range } from "../lib/dates";
@@ -35,6 +35,8 @@
   loadTaxonomy().then((t) => (tax = t)).catch((e) => (error = e.message));
   let coreWeekly = $state<number | null>(null); // your weekly target for core hours
   loadCoreTarget().then((v) => (coreWeekly = v ?? null));
+  let inputTarget = $state(INPUT_TARGET_DEFAULT); // your target for the input share, in percent (Planning › Edit targets and settings)
+  loadInputTarget().then((v) => (inputTarget = v ?? INPUT_TARGET_DEFAULT));
 
   $effect(() => {
     const { from, to } = range;
@@ -146,7 +148,6 @@
   const coreMax = $derived(Math.max(1, coreWeekly ?? 0, ...coreWeeks.map((w) => w.hours)));
 
   // ---- input vs output: the input share of the hours marked either way, against a target ----
-  const INPUT_TARGET = 70; // percent
   const flowSplit = $derived.by(() => {
     let input = 0, output = 0;
     for (const e of entries) {
@@ -162,19 +163,19 @@
   // Without a core target, Core keeps hours to scale and Input its share.
   const rowScale = $derived.by(() => {
     if (!(coreTarget > 0)) return null;
-    const at = 100 / Math.max(1, totals.core / coreTarget, flowSplit.inPct / INPUT_TARGET);
-    return { at, core: (at * totals.core) / coreTarget, input: (at * flowSplit.inPct) / INPUT_TARGET };
+    const at = 100 / Math.max(1, totals.core / coreTarget, flowSplit.inPct / Math.max(1, inputTarget));
+    return { at, core: (at * totals.core) / coreTarget, input: (at * flowSplit.inPct) / Math.max(1, inputTarget) };
   });
   const weekScale = $derived.by(() => {
     if (!coreWeekly) return null;
-    const ratios = coreWeeks.flatMap((w) => [w.target > 0 ? w.hours / w.target : 0, w.marked ? inPctOf(w) / INPUT_TARGET : 0]);
+    const ratios = coreWeeks.flatMap((w) => [w.target > 0 ? w.hours / w.target : 0, w.marked ? inPctOf(w) / Math.max(1, inputTarget) : 0]);
     return 100 / Math.max(1, ...ratios);
   });
   const coreHeight = (w: { hours: number; target: number }) =>
     weekScale !== null && w.target > 0 ? (weekScale * w.hours) / w.target : (100 * w.hours) / coreMax;
   const inputHeight = (w: { input: number; marked: number }) =>
-    weekScale !== null ? (weekScale * inPctOf(w)) / INPUT_TARGET : inPctOf(w);
-  const inputTickAt = $derived(weekScale ?? INPUT_TARGET);
+    weekScale !== null ? (weekScale * inPctOf(w)) / Math.max(1, inputTarget) : inPctOf(w);
+  const inputTickAt = $derived(weekScale ?? inputTarget);
   const points = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x))} pts`;
 
   // ---- composition drill-down -------------------------------------------
@@ -339,9 +340,9 @@
     <!-- Core hours, and the input share beside it -->
     <h2>Core hours</h2>
     {#if coreWeekly}
-      <p class="muted note">Hours flagged core, against {fmtHours(coreWeekly)} a working week, {tax.weeksPerYear} a year, spread over every day; and the share of input among the hours marked 📥 Input or 📤 Output, against {INPUT_TARGET}%. Each pair of bars is a week; the tick is its target{basis === "full" ? "" : " (a part week's core, for the days so far)"}.</p>
+      <p class="muted note">Hours flagged core, against {fmtHours(coreWeekly)} a working week, {tax.weeksPerYear} a year, spread over every day; and the share of input among the hours marked 📥 Input or 📤 Output, against {inputTarget}%. Each pair of bars is a week; the tick is its target{basis === "full" ? "" : " (a part week's core, for the days so far)"}.</p>
     {:else}
-      <p class="muted note">{fmtHours(totals.core)} flagged core in this period, {fmtHours(totals.corePerWeek)} a working week. Set a weekly core target under Planning › Edit targets and settings to track it here. Input is the share of input among the hours marked 📥 Input or 📤 Output, against {INPUT_TARGET}%.</p>
+      <p class="muted note">{fmtHours(totals.core)} flagged core in this period, {fmtHours(totals.corePerWeek)} a working week. Set a weekly core target under Planning › Edit targets and settings to track it here. Input is the share of input among the hours marked 📥 Input or 📤 Output, against {inputTarget}%.</p>
     {/if}
     <div class="plan">
       {#if coreWeekly}
@@ -358,16 +359,16 @@
           <span class="email muted">{fmtHours(totals.corePerWeek)} a working week on average</span>
         </div>
       {/if}
-      <div class="plan-row" title={`Input: ${fmtHours(flowSplit.input)} of ${fmtHours(flowSplit.both)} marked, target ${INPUT_TARGET}%`}>
+      <div class="plan-row" title={`Input: ${fmtHours(flowSplit.input)} of ${fmtHours(flowSplit.both)} marked, target ${inputTarget}%`}>
         <span class="name">Input</span>
         <div class="track" aria-hidden="true">
           {#if flowSplit.both > 0}<div class="bar input-bar" style:width={`${rowScale ? rowScale.input : flowSplit.inPct}%`}></div>{/if}
-          <div class="tick" style:left={`${rowScale ? rowScale.at : INPUT_TARGET}%`}></div>
+          <div class="tick" style:left={`${rowScale ? rowScale.at : inputTarget}%`}></div>
         </div>
         <span class="value">
           {#if flowSplit.both > 0}
-            <strong>{Math.round(flowSplit.inPct)}%</strong> of {INPUT_TARGET}%
-            <span class="muted">· {points(flowSplit.inPct - INPUT_TARGET)}</span>
+            <strong>{Math.round(flowSplit.inPct)}%</strong> of {inputTarget}%
+            <span class="muted">· {points(flowSplit.inPct - inputTarget)}</span>
           {:else}
             <span class="muted">nothing marked</span>
           {/if}
@@ -387,7 +388,7 @@
                 {#if w.target > 0}<div class="wk-tick" style:bottom={`${weekScale ?? (100 * w.target) / coreMax}%`}></div>{/if}
               </div>
               <div class="wk-col">
-                {#if w.marked}<div class="wk-bar input" class:met={inPctOf(w) >= INPUT_TARGET} style:height={`${inputHeight(w)}%`}></div>{/if}
+                {#if w.marked}<div class="wk-bar input" class:met={inPctOf(w) >= inputTarget} style:height={`${inputHeight(w)}%`}></div>{/if}
                 <div class="wk-tick" style:bottom={`${inputTickAt}%`}></div>
               </div>
             </div>
@@ -505,7 +506,7 @@
             {#if whereOf(e)}<span class="e-where">{whereOf(e)}</span>{/if}
             {#if e.description}<span class="e-note">{e.description}</span>{/if}
             {#if e.is_core}<span class="e-core" title="Core">🎯</span>{/if}
-            {#if e.flow}<span class="e-core" title={e.flow === "input" ? "Input" : "Output"}>{e.flow === "input" ? "📥" : "📤"}</span>{/if}
+            {#if e.flow}<span class="flow-dot {e.flow}" title={e.flow === "input" ? "Input" : "Output"}></span>{/if}
           </span>
         </li>
       {/each}
@@ -524,22 +525,25 @@
   .note { font-family: var(--font-ui); font-size: 0.85rem; margin: -0.2rem 0 0.8rem; }
 
   .core-bar { background: var(--accent); }
-  .input-bar { background: var(--series-3); }
+  .input-bar { background: var(--flow-input); }
+  .flow-dot { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; margin-left: 0.3rem; vertical-align: middle; }
+  .flow-dot.input { background: var(--flow-input); }
+  .flow-dot.output { background: var(--flow-output); }
   .weeks { display: flex; gap: 4px; align-items: flex-end; overflow-x: auto; padding: 0.4rem 0 0.2rem; font-family: var(--font-ui); }
   .wk { flex: 1 0 2.4rem; max-width: 4.4rem; display: grid; justify-items: center; gap: 2px; }
   .wk-pair { display: flex; gap: 2px; width: 100%; }
   .wk-col { position: relative; flex: 1; height: 6rem; background: color-mix(in srgb, var(--panel) 60%, transparent); border-radius: 3px; }
   .wk-bar { position: absolute; left: 12%; right: 12%; bottom: 0; background: color-mix(in srgb, var(--accent) 55%, var(--paper)); border-radius: 3px 3px 0 0; }
   .wk-bar.met { background: var(--accent); }
-  .wk-bar.input { background: color-mix(in srgb, var(--series-3) 55%, var(--paper)); }
-  .wk-bar.input.met { background: var(--series-3); }
+  .wk-bar.input { background: color-mix(in srgb, var(--flow-input) 55%, var(--paper)); }
+  .wk-bar.input.met { background: var(--flow-input); }
   .wk-tick { position: absolute; left: 0; right: 0; border-top: 2px solid var(--ink); }
   .wk-h { display: flex; justify-content: space-around; width: 100%; font-size: 0.66rem; color: var(--ink); min-height: 0.9rem; font-variant-numeric: tabular-nums; }
   .wk-h .in { color: var(--ink-soft); }
   .legend { font-family: var(--font-ui); font-size: 0.75rem; margin: 0.3rem 0 0; display: flex; align-items: center; gap: 0.35rem; }
   .legend .key { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 2px; }
   .legend .key.core { background: var(--accent); }
-  .legend .key.input { background: var(--series-3); margin-left: 0.6rem; }
+  .legend .key.input { background: var(--flow-input); margin-left: 0.6rem; }
   .wk-label { font-size: 0.62rem; color: var(--ink-soft); white-space: nowrap; }
   .basis { display: inline-flex; margin-top: 0.35rem; }
   .basis button { font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 0; }

@@ -320,7 +320,8 @@
     <dd>
       Where the time went over a period: hours against target per area, and a breakdown you can click into — all
       work › area › category › project › milestone. Under Core hours, Input: of the hours you marked 📥 Input or 📤 Output
-      on the entry (click the chosen one again to leave it unset), the share that was input, against a target of 70% —
+      on the entry (click the chosen one again to leave it unset), the share that was input, against your target (70% unless you change it under Planning › Edit
+      targets and settings) —
       a bar below Core's, and beside each week's core bar a second bar for that week's share.
     </dd>
 
