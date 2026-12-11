@@ -139,6 +139,23 @@
   });
   const coreMax = $derived(Math.max(1, coreWeekly ?? 0, ...coreWeeks.map((w) => w.hours)));
 
+  // ---- input vs output: the share of the hours you classified ----
+  const flowSplit = $derived.by(() => {
+    let input = 0, output = 0;
+    for (const e of entries) {
+      if (e.flow === "input") input += e.hours;
+      else if (e.flow === "output") output += e.hours;
+    }
+    const both = input + output;
+    return { input, output, both, unset: totals.logged - both, inPct: both ? (100 * input) / both : 0 };
+  });
+  /** "1 : 2.5" style, the smaller side as 1; "—" when one side is empty. */
+  function ratioText(a: number, b: number): string {
+    if (!a || !b) return "—";
+    const r = (x: number) => (Math.round(x * 10) / 10).toString();
+    return a <= b ? `1 : ${r(b / a)}` : `${r(a / b)} : 1`;
+  }
+
   // ---- composition drill-down -------------------------------------------
   // all work > area > category > project > milestone
   type Node = {
@@ -334,6 +351,22 @@
       </div>
     {/if}
 
+    <!-- Input vs output -->
+    <h2>Input vs output</h2>
+    {#if flowSplit.both > 0}
+      <p class="muted note">Of the hours you marked Input or Output on the entry. Input : output is {ratioText(flowSplit.input, flowSplit.output)}.{flowSplit.unset > 0.005 ? ` ${fmtHours(flowSplit.unset)} not marked either way, left out.` : ""}</p>
+      <div class="flow-row" title={`Input ${fmtHours(flowSplit.input)} · Output ${fmtHours(flowSplit.output)}`}>
+        <span class="flow-end">📥 Input <strong>{fmtHours(flowSplit.input)}</strong> <span class="muted">{Math.round(flowSplit.inPct)}%</span></span>
+        <div class="flow-track" role="img" aria-label={`Input ${Math.round(flowSplit.inPct)}%, output ${100 - Math.round(flowSplit.inPct)}%`}>
+          {#if flowSplit.input > 0}<div class="flow-in" style:width={`${flowSplit.inPct}%`}></div>{/if}
+          {#if flowSplit.output > 0}<div class="flow-out" style:width={`${100 - flowSplit.inPct}%`}></div>{/if}
+        </div>
+        <span class="flow-end out"><span class="muted">{100 - Math.round(flowSplit.inPct)}%</span> <strong>{fmtHours(flowSplit.output)}</strong> Output 📤</span>
+      </div>
+    {:else}
+      <p class="muted note">No hours marked Input or Output in this period. Mark an entry with the 📥 Input / 📤 Output toggle in its form to see the split here.</p>
+    {/if}
+
     <!-- Plan vs actual -->
     <h2>Plan vs actual</h2>
     <p class="muted note">Bars are hours logged; the tick is the target {basis === "full" ? "for the whole period" : "for the days elapsed"}.</p>
@@ -440,6 +473,7 @@
             {#if whereOf(e)}<span class="e-where">{whereOf(e)}</span>{/if}
             {#if e.description}<span class="e-note">{e.description}</span>{/if}
             {#if e.is_core}<span class="e-core" title="Core">🎯</span>{/if}
+            {#if e.flow}<span class="e-core" title={e.flow === "input" ? "Input" : "Output"}>{e.flow === "input" ? "📥" : "📤"}</span>{/if}
           </span>
         </li>
       {/each}
@@ -458,6 +492,17 @@
   .note { font-family: var(--font-ui); font-size: 0.85rem; margin: -0.2rem 0 0.8rem; }
 
   .core-bar { background: var(--accent); }
+  .flow-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.9rem; font-family: var(--font-ui); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+  .flow-track { display: flex; gap: 2px; height: 14px; background: var(--track); border-radius: 4px; overflow: hidden; }
+  .flow-in { background: color-mix(in srgb, var(--accent) 45%, var(--paper)); }
+  .flow-out { background: var(--accent); }
+  .flow-end { white-space: nowrap; }
+  @media (max-width: 40rem) {
+    .flow-row { grid-template-columns: 1fr 1fr; grid-template-areas: "track track" "in out"; row-gap: 0.4rem; }
+    .flow-track { grid-area: track; }
+    .flow-end { grid-area: in; }
+    .flow-end.out { grid-area: out; text-align: right; }
+  }
   .weeks { display: flex; gap: 4px; align-items: flex-end; overflow-x: auto; padding: 0.4rem 0 0.2rem; font-family: var(--font-ui); }
   .wk { flex: 1 0 1.6rem; max-width: 3.2rem; display: grid; justify-items: center; gap: 2px; }
   .wk-col { position: relative; width: 100%; height: 6rem; background: color-mix(in srgb, var(--panel) 60%, transparent); border-radius: 3px; }

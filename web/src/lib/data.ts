@@ -23,11 +23,15 @@ export type Taxonomy = {
   weekStartsOn: number;
 };
 
+/** Whether a session took in (input) or put out (output); unset counts as neither. */
+export type Flow = "input" | "output";
+
 export type EntryHours = {
   id: string;
   entry_date: string;
   hours: number;
   is_core: boolean;
+  flow: Flow | null; // input or output, if you said (0094)
   area_id: string;
   category_id: string;
   category_kind: string;
@@ -88,7 +92,7 @@ export async function loadEntryHours(from: string, to: string): Promise<EntryHou
   const rows = await fetchAll<EntryHours>((a, b) =>
     supabase
       .from("entry_hours")
-      .select("id,entry_date,hours,is_core,area_id,category_id,category_kind,project_id,project_name,milestone_id,milestone_title,description")
+      .select("id,entry_date,hours,is_core,flow,area_id,category_id,category_kind,project_id,project_name,milestone_id,milestone_title,description")
       .gte("entry_date", from)
       .lte("entry_date", to)
       .order("started_at")
@@ -272,10 +276,11 @@ export type TimeEntry = {
   minutes: number;
   description: string | null;
   is_core: boolean;
+  flow?: Flow | null; // 0094; left out, a save keeps what is there
 };
 export type TimeEntryFields = Omit<TimeEntry, "id" | "minutes">;
 
-const ENTRY_COLS = "id,category_id,project_id,milestone_id,started_at,ended_at,manual_minutes,minutes,description,is_core";
+const ENTRY_COLS = "id,category_id,project_id,milestone_id,started_at,ended_at,manual_minutes,minutes,description,is_core,flow";
 
 export async function loadRecentEntries(limit = 20): Promise<TimeEntry[]> {
   const { data, error } = await supabase

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { saveEntry, deleteEntry, saveProject, saveMilestone } from "./data";
-  import type { Taxonomy, Project, TimeEntry, TimeEntryFields } from "./data";
+  import type { Taxonomy, Project, TimeEntry, TimeEntryFields, Flow } from "./data";
   import { addDays, today } from "./dates";
   import { LIVE_STATUSES } from "./horizon";
   import ActionsInline from "./ActionsInline.svelte";
@@ -52,6 +52,7 @@
   let minutes = $state<number | null>(e0?.manual_minutes ?? 30);
   let description = $state(e0 ? e0.description ?? "" : init.defaults.description ?? "");
   let is_core = $state(e0 ? e0.is_core : init.defaults.isCore ?? false);
+  let flow = $state<Flow | null>(e0?.flow ?? null); // input or output; click the one chosen again to clear
   let busy = $state(false);
   let error = $state("");
   // Copy to date: a small pop-up, opened on today with the calendar showing
@@ -153,6 +154,7 @@
       manual_minutes: mode === "minutes" ? Math.round(minutes!) : null,
       description: [description.trim(), stepSummary(log)].filter(Boolean).join(" · ") || null,
       is_core,
+      flow,
     };
   }
 
@@ -262,6 +264,13 @@
   {/if}
   <label class="wide">Note <input bind:value={description} placeholder="optional" /></label>
   <label class="check"><input type="checkbox" bind:checked={is_core} /> 🎯 Core session</label>
+  <div class="flow" role="group" aria-label="Input or output">
+    {#each [["input", "📥 Input"], ["output", "📤 Output"]] as [v, text] (v)}
+      <button type="button" class:on={flow === v} aria-pressed={flow === v}
+              title={flow === v ? "Click again to leave it unset" : v === "input" ? "Taking in: reading, learning, listening" : "Putting out: writing, building, teaching, deciding"}
+              onclick={() => (flow = flow === v ? null : (v as Flow))}>{text}</button>
+    {/each}
+  </div>
 
   {#if error}<p class="error wide">{error}</p>{/if}
   <div class="actions wide">
@@ -309,6 +318,11 @@
   .duration { padding-bottom: 0.5rem; font-size: 0.85rem; }
   .check { display: flex; align-items: center; gap: 0.45rem; color: var(--ink); font-size: 0.9rem; }
   .check input { width: auto; }
+  .flow { display: flex; align-items: center; }
+  .flow button { font-size: 0.85rem; padding: 0.4rem 0.75rem; border-radius: 0; }
+  .flow button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+  .flow button:last-child { border-radius: 0 var(--radius) var(--radius) 0; border-left: none; }
+  .flow button.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
   .copy { position: relative; margin-left: auto; }
   .copy-pop {
