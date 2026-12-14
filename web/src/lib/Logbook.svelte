@@ -209,7 +209,7 @@
           <input type="time" bind:value={draft.time.start} step="300" aria-label="Start" />
           {#if draft.time.mode === "times"}–<input type="time" bind:value={draft.time.end} step="300" aria-label="End" />
           {:else}<input type="number" min="5" step="5" bind:value={draft.time.minutes} aria-label="Minutes" /> min{/if}
-          <label class="small check"><input type="checkbox" bind:checked={draft.time.core} /> core</label>
+          <label class="small check"><input type="checkbox" bind:checked={draft.time.core} /> writing</label>
           <span class="muted small">logged once, on this project{draft.milestone ? " and milestone" : ""}, as in Week</span>
         {/if}
       </div>

@@ -23,7 +23,7 @@
   let busy = $state(false);
   let error = $state("");
 
-  // the weekly core-hours target (undefined: not available before 0020 is run)
+  // the weekly writing-hours target (is_core / core_weekly_hours in the db) (undefined: not available before 0020 is run)
   let core = $state<number | null | undefined>(undefined);
   let core0: number | null | undefined = undefined;
   loadCoreTarget().then((v) => (core = core0 = v));
@@ -76,12 +76,12 @@
     </label>
     <label>Working weeks per year <input type="number" min="1" max="52" step="1" bind:value={weeks_per_year} /></label>
     {#if core !== undefined}
-      <label title="Hours flagged core, counted over every day of the week">Core hours per week (target)
+      <label title="Hours flagged writing, counted over every day of the week">Writing hours per week (target)
         <input type="number" min="0" max="168" step="0.5" bind:value={core} />
       </label>
     {/if}
     {#if inputPct !== undefined}
-      <label title="Of the hours marked Input or Output, the share you aim to have as input (Time › Core hours)">Input share target (%)
+      <label title="Of the hours marked Input or Output, the share you aim to have as input (Time › Writing hours)">Input share target (%)
         <input type="number" min="0" max="100" step="1" bind:value={inputPct} />
       </label>
     {/if}

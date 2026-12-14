@@ -345,7 +345,7 @@
       </select></label>
     {/if}
   {/if}
-  <label class="check"><input type="checkbox" bind:checked={core} /> 🎯 Core</label>
+  <label class="check"><input type="checkbox" bind:checked={core} /> 🎯 Writing</label>
   {#if noteEditing}
     <label class="wide">Note
       <textarea rows="2" bind:value={note} use:ready placeholder="optional — paste a web address and it shows as a short “link”"></textarea>

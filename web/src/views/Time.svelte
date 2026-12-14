@@ -329,25 +329,25 @@
         <span class="kpi-sub">per working week ({tax.weeksPerYear} a year), over days elapsed</span>
       </div>
       <div class="kpi">
-        <span class="kpi-label">Core</span>
+        <span class="kpi-label">Writing</span>
         <span class="kpi-value">{fmtHours(totals.core)}</span>
         <span class="kpi-sub">
-          {coreWeekly ? `${pct(totals.core, coreTarget)} of core target ${basisWord}${coreTarget > 0 ? ` (${diff(totals.core, coreTarget)})` : ""} · ` : ""}{pct(totals.core, totals.logged)} of logged
+          {coreWeekly ? `${pct(totals.core, coreTarget)} of writing target ${basisWord}${coreTarget > 0 ? ` (${diff(totals.core, coreTarget)})` : ""} · ` : ""}{pct(totals.core, totals.logged)} of logged
         </span>
       </div>
     </div>
 
-    <!-- Core hours, and the input share beside it -->
-    <h2>Core hours</h2>
+    <!-- Writing hours, and the input share beside it -->
+    <h2>Writing hours</h2>
     {#if coreWeekly}
-      <p class="muted note">Hours flagged core, against {fmtHours(coreWeekly)} a working week, {tax.weeksPerYear} a year, spread over every day; and the share of input among the hours marked 📥 Input or 📤 Output, against {inputTarget}%. Each pair of bars is a week; the tick is its target{basis === "full" ? "" : " (a part week's core, for the days so far)"}.</p>
+      <p class="muted note">Hours flagged writing, against {fmtHours(coreWeekly)} a working week, {tax.weeksPerYear} a year, spread over every day; and the share of input among the hours marked 📥 Input or 📤 Output, against {inputTarget}%. Each pair of bars is a week; the tick is its target{basis === "full" ? "" : " (a part week's writing, for the days so far)"}.</p>
     {:else}
-      <p class="muted note">{fmtHours(totals.core)} flagged core in this period, {fmtHours(totals.corePerWeek)} a working week. Set a weekly core target under Planning › Edit targets and settings to track it here. Input is the share of input among the hours marked 📥 Input or 📤 Output, against {inputTarget}%.</p>
+      <p class="muted note">{fmtHours(totals.core)} flagged writing in this period, {fmtHours(totals.corePerWeek)} a working week. Set a weekly writing target under Planning › Edit targets and settings to track it here. Input is the share of input among the hours marked 📥 Input or 📤 Output, against {inputTarget}%.</p>
     {/if}
     <div class="plan">
       {#if coreWeekly}
-        <div class="plan-row" title={`Core: ${fmtHours(totals.core)} logged, target ${fmtHours(coreTarget)}`}>
-          <span class="name">Core</span>
+        <div class="plan-row" title={`Writing: ${fmtHours(totals.core)} logged, target ${fmtHours(coreTarget)}`}>
+          <span class="name">Writing</span>
           <div class="track" aria-hidden="true">
             <div class="bar core-bar" style:width={`${rowScale ? rowScale.core : (100 * totals.core) / Math.max(1, totals.core, coreTarget)}%`}></div>
             {#if coreTarget > 0}<div class="tick" style:left={`${rowScale ? rowScale.at : (100 * coreTarget) / Math.max(1, totals.core, coreTarget)}%`}></div>{/if}
@@ -379,9 +379,9 @@
       </div>
     </div>
     {#if coreWeeks.length > 1}
-      <div class="weeks" role="img" aria-label="Core hours and input share per week">
+      <div class="weeks" role="img" aria-label="Writing hours and input share per week">
         {#each coreWeeks as w (w.start)}
-          <div class="wk" title={`Week of ${w.label}: ${fmtHours(w.hours)} core${w.target ? ` of ${fmtHours(w.target)} (${diff(w.hours, w.target)})` : ""}; input ${w.marked ? `${Math.round(inPctOf(w))}% of ${fmtHours(w.marked)} marked` : "— nothing marked"}${w.partial ? " (part week)" : ""}`}>
+          <div class="wk" title={`Week of ${w.label}: ${fmtHours(w.hours)} writing${w.target ? ` of ${fmtHours(w.target)} (${diff(w.hours, w.target)})` : ""}; input ${w.marked ? `${Math.round(inPctOf(w))}% of ${fmtHours(w.marked)} marked` : "— nothing marked"}${w.partial ? " (part week)" : ""}`}>
             <div class="wk-pair">
               <div class="wk-col">
                 <div class="wk-bar" class:met={w.target > 0 && w.hours >= w.target} style:height={`${coreHeight(w)}%`}></div>
@@ -397,7 +397,7 @@
           </div>
         {/each}
       </div>
-      <p class="legend muted"><span class="key core"></span> core hours <span class="key input"></span> input share{weekScale !== null ? " — each against its own target, so the ticks line up" : " (0–100%)"}</p>
+      <p class="legend muted"><span class="key core"></span> writing hours <span class="key input"></span> input share{weekScale !== null ? " — each against its own target, so the ticks line up" : " (0–100%)"}</p>
     {/if}
 
     <!-- Plan vs actual -->
@@ -505,7 +505,7 @@
           <span class="e-what">
             {#if whereOf(e)}<span class="e-where">{whereOf(e)}</span>{/if}
             {#if e.description}<span class="e-note">{e.description}</span>{/if}
-            {#if e.is_core}<span class="e-core" title="Core">🎯</span>{/if}
+            {#if e.is_core}<span class="e-core" title="Writing">🎯</span>{/if}
             {#if e.flow}<span class="flow-dot {e.flow}" title={e.flow === "input" ? "Input" : "Output"}></span>{/if}
           </span>
         </li>
