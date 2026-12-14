@@ -505,7 +505,7 @@
           <span class="e-what">
             {#if whereOf(e)}<span class="e-where">{whereOf(e)}</span>{/if}
             {#if e.description}<span class="e-note">{e.description}</span>{/if}
-            {#if e.is_core}<span class="e-core" title="Writing">🎯</span>{/if}
+            {#if e.is_core}<span class="e-core" title="Writing">✍️</span>{/if}
             {#if e.flow}<span class="flow-dot {e.flow}" title={e.flow === "input" ? "Input" : "Output"}></span>{/if}
           </span>
         </li>

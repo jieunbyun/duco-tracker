@@ -2011,7 +2011,7 @@
             <button class="card-body" aria-haspopup="menu" title="Actions (click or right-click)"
                     onclick={(ev) => openMenu(ev, s, d)}>
               <span class="time">{hhmm(s.start_time)}–{hhmm(s.end_time)}</span>
-              <span class="title">{t.is_core ? "🎯 " : ""}{t.title}{#if agendaOf.has(t.id)}<span class="has-agenda" title="Has an agenda in Meetings"> 📋</span>{/if}</span>
+              <span class="title">{t.is_core ? "✍️ " : ""}{t.title}{#if agendaOf.has(t.id)}<span class="has-agenda" title="Has an agenda in Meetings"> 📋</span>{/if}</span>
               {#if label(t)}<span class="sub">{label(t)}</span>{/if}
               {#if s.is_cancelled}<span class="off">cancelled</span>{:else if s.entry_id}<span class="ok">✓ logged</span>{:else if cancelledThere}<span class="gone-note">cancelled in Outlook — remove?</span>{:else if pending(t)}<span class="off">from Outlook — to review{t.source_tentative ? " · tentative" : ""}</span>{:else if tentative(t)}<span class="off">tentative</span>{/if}
             </button>
@@ -2039,7 +2039,7 @@
             {/if}
             <button class="card-body" aria-haspopup="menu" title="Actions (click or right-click)"
                     onclick={(ev) => openMenu(ev, s, d)}>
-              <span class="title">{t.must_this_week ? "● " : ""}{t.is_core ? "🎯 " : ""}{t.title}</span>
+              <span class="title">{t.must_this_week ? "● " : ""}{t.is_core ? "✍️ " : ""}{t.title}</span>
               {#if label(t) || h || leftShown}<span class="sub">{[label(t), h ? fmtHours(h) : "", leftShown].filter(Boolean).join(" · ")}</span>{/if}
               {#if s.is_cancelled}<span class="off">cancelled</span>{:else if s.entry_id}<span class="ok">✓ {e ? fmtHours(e.minutes / 60) : "logged"}</span>{:else if cancelledThere}<span class="gone-note">cancelled in Outlook — remove?</span>{:else if pending(t)}<span class="off">from Outlook — to review</span>{:else if tentative(t)}<span class="off">tentative</span>{:else if t.is_done}<span class="ok">done</span>{:else if d < today() && h === 0 && t.est_hours !== null}<span class="off">not logged — hours moved on</span>{/if}
             </button>
@@ -2051,7 +2051,7 @@
             <button class="entry" class:input={e.flow === "input"} class:output={e.flow === "output"}
                     title={`${e.flow === "input" ? "📥 Input · " : e.flow === "output" ? "📤 Output · " : ""}${e.description ?? "Edit this entry"}`} onclick={() => openEntry(e, d)}>
               <span class="time">{e.ended_at ? `${e.started_at.slice(11, 16)}–${e.ended_at.slice(11, 16)}` : `${e.manual_minutes} min`}</span>
-              {e.is_core ? "🎯 " : ""}{label(e)}
+              {e.is_core ? "✍️ " : ""}{label(e)}
             </button>
           {/each}
         {/if}
@@ -2099,7 +2099,7 @@
               {/if}
               <div class="t-main">
                 <span class="t-head"><button class="t-title" onclick={() => (panel = { kind: "todo", todo: t })}>
-                  {t.is_core ? "🎯 " : ""}{t.title}
+                  {t.is_core ? "✍️ " : ""}{t.title}
                 </button>
                 <RemindButton about={{ kind: "todo", id: t.id, label: t.title, href: `#/week?w=${weekStart(t.due_on)}&d=${t.due_on}&todo=${t.id}` }} /></span>
                 <span class="t-meta muted">
@@ -2690,7 +2690,7 @@
                   <li>
                     <label>
                       <input type="checkbox" bind:checked={r.pick} />
-                      <span>{r.t.must_this_week ? "● " : ""}{r.t.is_core ? "🎯 " : ""}{r.t.title}</span>
+                      <span>{r.t.must_this_week ? "● " : ""}{r.t.is_core ? "✍️ " : ""}{r.t.title}</span>
                       <span class="muted small">{fwdInfo(r)}</span>
                     </label>
                     {#if fwdSaving === r.t.id}

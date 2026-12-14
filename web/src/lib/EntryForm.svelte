@@ -263,7 +263,7 @@
     </div>
   {/if}
   <label class="wide">Note <input bind:value={description} placeholder="optional" /></label>
-  <label class="check"><input type="checkbox" bind:checked={is_core} /> 🎯 Writing session</label>
+  <label class="check"><input type="checkbox" bind:checked={is_core} /> ✍️ Writing session</label>
   <div class="flow" role="group" aria-label="Input or output">
     {#each [["input", "📥 Input"], ["output", "📤 Output"]] as [v, text] (v)}
       <button type="button" class="flow-{v}" class:on={flow === v} aria-pressed={flow === v}
