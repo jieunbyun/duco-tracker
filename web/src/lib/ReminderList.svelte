@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Reminders, in Week above the Outlook line: every open one, by date, whichever week is shown —
-  // overdue (red), today, the next seven days, later. A line at the top adds one on its own; the ⏰
+  // Reminders, in Week above the Outlook line: every open one, whichever week is shown, grouped by
+  // date — overdue (red), today, the next seven days, later — newest added first in each group. A line at the top adds one on its own; the ⏰
   // beside an item anywhere adds one on that item, and it shows here with ↗ to open the item.
   // Ticking a repeating one moves it to its next date. Folded or open as you last left it.
   import {
@@ -36,6 +36,8 @@
     for (const r of reminders.open) {
       g[r.remind_on < t ? 0 : r.remind_on === t ? 1 : r.remind_on <= inAWeek ? 2 : 3].items.push(r);
     }
+    // within each group, the most recently added first
+    for (const x of g) x.items.sort((a, b) => b.created_at.localeCompare(a.created_at));
     return g.filter((x) => x.items.length);
   });
   const due = $derived(reminders.open.filter((r) => r.remind_on <= t).length);
