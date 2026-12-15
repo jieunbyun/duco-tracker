@@ -1170,7 +1170,7 @@
     }
     return {
       date: p.day, start: s, end: e!, categoryId, projectId: t.project_id,
-      milestoneId: t.milestone_id, description: t.title, isCore: t.is_core,
+      milestoneId: t.milestone_id, description: t.title, isCore: t.is_core, flow: t.flow,
     };
   }
 

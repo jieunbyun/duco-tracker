@@ -318,6 +318,7 @@ export type Todo = {
   milestone_id: string | null;
   est_hours: number | null;
   is_core: boolean;
+  flow: Flow | null; // input or output (0096); logging from it starts the entry with it
   must_this_week: boolean;
   is_done: boolean;
   done_at: string | null;
@@ -356,7 +357,7 @@ export type Slot = {
 export type SlotFields = Omit<Slot, "id">;
 
 const TODO_COLS =
-  "id,kind,title,due_on,category_id,project_id,milestone_id,est_hours,is_core,must_this_week,is_done,done_at,is_cancelled,sort_order,note,source,source_key,source_uid,source_date,source_start,source_end,source_free,source_all_day,reviewed,is_tentative,source_tentative";
+  "id,kind,title,due_on,category_id,project_id,milestone_id,est_hours,is_core,flow,must_this_week,is_done,done_at,is_cancelled,sort_order,note,source,source_key,source_uid,source_date,source_start,source_end,source_free,source_all_day,reviewed,is_tentative,source_tentative";
 export { TODO_COLS, SLOT_COLS, asTodo, asSlot, check };
 const SLOT_COLS = "id,todo_id,planned_on,start_time,end_time,planned_hours,entry_id,is_cancelled,cancelled_by_sync,sort_order";
 

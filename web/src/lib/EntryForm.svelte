@@ -17,6 +17,7 @@
     milestoneId?: string | null;
     description?: string;
     isCore?: boolean;
+    flow?: Flow | null;
   };
   type Props = {
     entry: TimeEntry | null; // null = a new entry
@@ -52,7 +53,7 @@
   let minutes = $state<number | null>(e0?.manual_minutes ?? 30);
   let description = $state(e0 ? e0.description ?? "" : init.defaults.description ?? "");
   let is_core = $state(e0 ? e0.is_core : init.defaults.isCore ?? false);
-  let flow = $state<Flow | null>(e0?.flow ?? null); // input or output; click the one chosen again to clear
+  let flow = $state<Flow | null>(e0 ? e0.flow ?? null : init.defaults.flow ?? null); // input or output; click the one chosen again to clear
   let busy = $state(false);
   let error = $state("");
   // Copy to date: a small pop-up, opened on today with the calendar showing

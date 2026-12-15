@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { saveTodo, deleteTodo, saveSlot, saveProject, saveMilestone, loadTodoNotes, addIdeaNote, saveIdeaNote, deleteIdeaNote, saveNoteOrder } from "./data";
-  import type { Taxonomy, Project, Todo, Slot, TodoFields, IdeaNote } from "./data";
+  import type { Taxonomy, Project, Todo, Slot, TodoFields, IdeaNote, Flow } from "./data";
   import { addDays, fmtDay } from "./dates";
   import { undoable } from "./undo.svelte";
   import { LIVE_STATUSES } from "./horizon";
@@ -48,6 +48,7 @@
   let est = $state<number | null>(t0?.est_hours ?? null);
   let must = $state(t0?.must_this_week ?? false);
   let core = $state(t0?.is_core ?? false);
+  let flow = $state<Flow | null>(t0?.flow ?? null); // input or output; click the one chosen again to clear
   let note = $state(t0?.note ?? "");
   // a note shows as text, its web addresses as a short "link"; click it to edit
   let noteEditing = $state(!t0?.note);
@@ -159,6 +160,7 @@
         project_id: proj,
         milestone_id: milestone,
         is_core: core,
+        flow,
         note: note.trim() || null,
       };
       if (kind === "task") {
@@ -346,6 +348,13 @@
     {/if}
   {/if}
   <label class="check"><input type="checkbox" bind:checked={core} /> ✍️ Writing</label>
+  <div class="flow" role="group" aria-label="Input or output">
+    {#each [["input", "📥 Input"], ["output", "📤 Output"]] as [v, text] (v)}
+      <button type="button" class="flow-{v}" class:on={flow === v} aria-pressed={flow === v}
+              title={flow === v ? "Click again to leave it unset" : v === "input" ? "Taking in: reading, learning, listening" : "Putting out: writing, building, teaching, deciding"}
+              onclick={() => (flow = flow === v ? null : (v as Flow))}>{text}</button>
+    {/each}
+  </div>
   {#if noteEditing}
     <label class="wide">Note
       <textarea rows="2" bind:value={note} use:ready placeholder="optional — paste a web address and it shows as a short “link”"></textarea>
@@ -423,6 +432,13 @@
   .mini { font-size: 0.75rem; padding: 0.1rem 0.5rem; }
   .comments { display: grid; gap: 0.35rem; font-size: 0.82rem; color: var(--ink-soft); }
   .comments .count { font-size: 0.75rem; }
+  .flow { display: flex; align-items: center; }
+  .flow button { font-size: 0.85rem; padding: 0.4rem 0.75rem; border-radius: 0; }
+  .flow button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+  .flow button:last-child { border-radius: 0 var(--radius) var(--radius) 0; border-left: none; }
+  .flow button.on { color: var(--paper); }
+  .flow button.flow-input.on { background: var(--flow-input); border-color: var(--flow-input); }
+  .flow button.flow-output.on { background: var(--flow-output); border-color: var(--flow-output); }
   .comment-list { max-height: 14rem; overflow-y: auto; }
   .comment { display: flex; gap: 0.6rem; align-items: baseline; padding: 0.1rem 0; }
   .comments .when { flex: none; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
