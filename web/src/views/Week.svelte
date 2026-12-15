@@ -791,9 +791,16 @@
     tidies = tidies.map((x) => (x.id === t.id ? { ...x, is_done: done } : x)); // at once; the reload confirms it
     return change(done ? `Ticked off ${q(t)}` : `Unticked ${q(t)}`, () => saveTidy(t.id, { is_done: done }));
   }
+  async function setTidyCancelled(t: Tidy, cancelled: boolean) {
+    const ok = await change(`${cancelled ? "Cancelled" : "Restored"} small task ${q(t)}`,
+      () => saveTidy(t.id, { is_cancelled: cancelled }));
+    if (!ok && /is_cancelled/i.test(error)) {
+      error = "Cancelling small tasks needs web/db/0097_tidy_cancel.sql run first, in the Supabase SQL editor.";
+    }
+  }
   function moveTidy(t: Tidy, to: string) {
     if (!to || to === t.day) return;
-    // goes to the end of that day's list; its follow-ons (and what it follows) not ticked go along, as many days
+    // goes to the end of that day's list; open tasks in its follow-on chain shift by as many days
     if (followsOf(t) || followOnsOf(t).length) {
       return change(`Moved ${q(t)} to ${fmtDay(to)}, with what goes with it`, () => moveWithFollowOns(t, to));
     }
@@ -915,6 +922,7 @@
         ? [{ label: "↻ Repeat…", run: () => { repeatWay = "year"; panel = { kind: "repeat", tidy: t }; } }]
         : [];
     return [
+      { label: t.is_cancelled ? "Restore task" : "Cancel task", run: () => setTidyCancelled(t, !t.is_cancelled) },
       { label: "‹ Move to the day before", run: () => moveTidy(t, addDays(t.day, -1)) },
       { label: "Move to the day after ›", run: () => moveTidy(t, addDays(t.day, 1)) },
       { label: "Move to a date…", run: () => { moveDate = today(); panel = { kind: "tidyMove", tidy: t }; } }, // today, to start from
@@ -2323,14 +2331,19 @@
   {@const list = tidiesOn(d)}
   <div class="tidy" role="group" aria-label={`Small tasks / deadlines on ${dayName(d)} ${dayNum(d)}`}>
     {#each list as t (t.id)}
-      <div class="tidy-row" class:done={t.is_done} class:tidyup={t.is_tidy} class:dragging={tidyDrag?.id === t.id} class:lit={lit === t.id}
+      <div class="tidy-row" class:done={t.is_done && !t.is_cancelled} class:cancelled={t.is_cancelled}
+           class:tidyup={t.is_tidy} class:dragging={tidyDrag?.id === t.id} class:lit={lit === t.id}
            data-id={t.id} data-day={d}>
         {#if list.length > 1}
           <button type="button" class="tgrip" title="Drag to reorder (or use ↑ ↓)" aria-label={`Move “${t.title}”: drag, or press up or down`}
                   onpointerdown={(ev) => startTidyDrag(ev, t)} onkeydown={(ev) => tidyKeyMove(ev, t)}>⠿</button>
         {/if}
-        <input type="checkbox" checked={t.is_done} aria-label={`Done: ${t.title}`}
-               onchange={(ev) => tickTidy(t, ev.currentTarget.checked)} />
+        {#if t.is_cancelled}
+          <span class="tidy-cancelled" title="Cancelled" aria-hidden="true">⊘</span>
+        {:else}
+          <input type="checkbox" checked={t.is_done} aria-label={`Done: ${t.title}`}
+                 onchange={(ev) => tickTidy(t, ev.currentTarget.checked)} />
+        {/if}
         {#if tidyEdit?.id === t.id}
           <input class="tidy-input" bind:value={tidyEdit.title} aria-label="Rename small task" use:focusSelect
                  onkeydown={(ev) => {
@@ -2339,7 +2352,8 @@
                  }}
                  onblur={renameTidy} />
         {:else}
-          <button class="tidy-title" aria-haspopup="menu" title={t.title}
+          <button class="tidy-title" aria-haspopup="menu" title={t.is_cancelled ? `Cancelled: ${t.title}` : t.title}
+                  aria-label={t.is_cancelled ? `Cancelled: ${t.title}` : undefined}
                   onclick={(ev) => openTidyMenu(ev, t)} oncontextmenu={(ev) => openTidyMenu(ev, t)}>{t.title}</button>
           {@const before = followsOf(t)}
           {@const after = followOnsOf(t)}
@@ -2388,7 +2402,7 @@
       <h2>{monthLabel}</h2>
       <button aria-label="The month after" onclick={() => (monthAt = shiftMonth(monthFirst, 1))}>›</button>
       {#if monthFirst !== thisMonth}<button class="link" onclick={() => (monthAt = thisMonth)}>This month</button>{/if}
-      <span class="muted small">{tidies.filter((t) => t.day >= monthFirst && t.day <= monthLast && !t.is_done).length} open</span>
+      <span class="muted small">{tidies.filter((t) => t.day >= monthFirst && t.day <= monthLast && !t.is_done && !t.is_cancelled).length} open</span>
     </div>
     {#if phone}
       {#key monthFirst}
@@ -3030,7 +3044,8 @@
   .tidy-title:hover { background: var(--paper); }
   .tidy-link { flex-shrink: 0; text-decoration: none; font-size: 0.72rem; line-height: 1.3; padding: 0.1rem 0.1rem; border-radius: 3px; opacity: 0.8; }
   .tidy-link:hover, .tidy-link:focus-visible { opacity: 1; background: var(--paper); }
-  .tidy-row.done .tidy-title { text-decoration: line-through; color: var(--ink-soft); }
+  .tidy-row.done .tidy-title, .tidy-row.cancelled .tidy-title { text-decoration: line-through; color: var(--ink-soft); }
+  .tidy-cancelled { flex-shrink: 0; width: 1em; text-align: center; color: var(--ink-soft); line-height: 1.2; }
   .tidy-row { border-radius: 3px; border-left: 3px solid transparent; padding-left: 0.1rem; }
   /* a tidy-up: its own colour, with the word in the tooltip and the menu, not colour alone */
   .tidy-row.tidyup { border-left-color: var(--series-3); background: color-mix(in srgb, var(--series-3) 12%, transparent); }

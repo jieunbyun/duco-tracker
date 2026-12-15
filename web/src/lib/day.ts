@@ -19,6 +19,7 @@ export type DayItem = {
   more?: string | null; // a longer text under it (a note's body)
   meta?: string; // where it belongs: a project, a topic, a reading
   done?: boolean; // ticked or not, for what can be
+  cancelled?: boolean;
   href: string | null; // where it is changed
 };
 export type DaySection = { key: string; title: string; total?: string; items: DayItem[] };
@@ -203,7 +204,8 @@ export async function loadDay(day: string): Promise<DayLog> {
   add({
     key: "small", title: "Small tasks",
     items: tidies.filter((t) => !t.skipped).map((t) => ({
-      key: t.id, text: t.title, done: t.is_done, meta: join(t.is_tidy ? "tidy-up" : "", t.repeat_id ? "↻ repeats" : ""),
+      key: t.id, text: t.title, done: t.is_done, cancelled: t.is_cancelled,
+      meta: join(t.is_cancelled ? "cancelled" : "", t.is_tidy ? "tidy-up" : "", t.repeat_id ? "↻ repeats" : ""),
       href: `${week}&tidy=${t.id}`,
     })),
   });

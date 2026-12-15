@@ -117,8 +117,9 @@
                   {#if timed}<span class="when">{it.when ?? ""}</span>{/if}
                   <span class="main">
                     {#if it.meta}<span class="meta">{it.meta}</span>{/if}
-                    {#if it.done !== undefined}<span class="tick" class:on={it.done} aria-label={it.done ? "Done" : "Not done"}>{it.done ? "✓" : "○"}</span>{/if}
-                    <span class="text" class:done={it.done}>{it.text}</span>
+                    {#if it.cancelled}<span class="tick" aria-hidden="true">⊘</span>
+                    {:else if it.done !== undefined}<span class="tick" class:on={it.done} aria-label={it.done ? "Done" : "Not done"}>{it.done ? "✓" : "○"}</span>{/if}
+                    <span class="text" class:done={it.done && !it.cancelled} class:cancelled={it.cancelled}>{it.text}</span>
                     {#if it.more}<span class="more muted">{it.more}</span>{/if}
                   </span>
                 </a>
@@ -166,6 +167,7 @@
   .main { flex: 1; min-width: 0; display: flow-root; }
   .text { white-space: pre-line; overflow-wrap: anywhere; }
   .text.done { color: var(--ink-soft); }
+  .text.cancelled { color: var(--ink-soft); text-decoration: line-through; }
   /* where it belongs, at the right of its last line when there is room */
   .meta {
     float: right; margin: 0.15rem 0 0 0.8rem; max-width: 50%;

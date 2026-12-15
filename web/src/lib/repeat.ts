@@ -122,10 +122,16 @@ export async function startRepeat(t: Tidy, way: { every: Every; month: number | 
   await check(supabase.from("tidy").update({ repeat_id: r.id, repeat_on: t.day }).eq("id", t.id));
 }
 
-/** Stop a series after a day: its tasks up to then stay; later ones not ticked go. */
+/** Stop a series after a day and remove its later open occurrences. */
 export async function stopRepeat(id: string, after: string): Promise<void> {
   await check(supabase.from("tidy_repeat").update({ until: after }).eq("id", id));
-  await check(supabase.from("tidy").delete().eq("repeat_id", id).gt("repeat_on", after).eq("is_done", false));
+  const laterUnfinished = () => supabase.from("tidy").delete().eq("repeat_id", id).gt("repeat_on", after).eq("is_done", false);
+  const result = await laterUnfinished().eq("is_cancelled", false);
+  if (result.error?.code === "42703" && result.error.message.includes("is_cancelled")) {
+    await check(laterUnfinished()); // before 0097 is run
+  } else if (result.error) {
+    throw new Error(result.error.message);
+  }
 }
 
 /**

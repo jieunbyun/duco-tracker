@@ -6,6 +6,7 @@ import { addDays, parse } from "./dates";
 
 export type Tidy = {
   id: string; day: string; title: string; is_done: boolean; sort_order: number | null; created_at: string;
+  is_cancelled?: boolean; // absent until 0097 is run
   link?: string | null; // absent until 0063 is run
   is_tidy?: boolean; // a tidy-up; absent until 0066 is run
   // one date of a repeating series (0071_tidy_repeat.sql, lib/repeat.ts); absent until 0071 is run
@@ -30,7 +31,7 @@ export async function loadTidies(from: string, to: string): Promise<Tidy[] | nul
 export async function addTidy(day: string, title: string, sort_order: number): Promise<void> {
   await check(supabase.from("tidy").insert({ day, title, sort_order }));
 }
-export async function saveTidy(id: string, fields: Partial<Pick<Tidy, "day" | "title" | "is_done" | "sort_order" | "link" | "is_tidy" | "repeat_id" | "repeat_on" | "skipped" | "follows">>): Promise<void> {
+export async function saveTidy(id: string, fields: Partial<Pick<Tidy, "day" | "title" | "is_done" | "is_cancelled" | "sort_order" | "link" | "is_tidy" | "repeat_id" | "repeat_on" | "skipped" | "follows">>): Promise<void> {
   await check(supabase.from("tidy").update(fields).eq("id", id));
 }
 export async function deleteTidy(id: string): Promise<void> {
@@ -89,12 +90,12 @@ async function chainOf(id: string): Promise<Tidy[]> {
   return [...got.values()];
 }
 
-/** Move a small task to `to`, and those joined to it by follow-ons, not yet ticked, by as many days. */
+/** Move a small task to `to` and shift other open tasks in its follow-on chain by as many days. */
 export async function moveWithFollowOns(t: Tidy, to: string): Promise<void> {
   const shift = Math.round((parse(to).getTime() - parse(t.day).getTime()) / 86_400_000);
   for (const x of await chainOf(t.id)) {
     if (x.id === t.id) await saveTidy(x.id, { day: to, sort_order: null });
-    else if (!x.is_done && !x.skipped) await saveTidy(x.id, { day: addDays(x.day, shift), sort_order: null });
+    else if (!x.is_done && !x.is_cancelled && !x.skipped) await saveTidy(x.id, { day: addDays(x.day, shift), sort_order: null });
   }
 }
 
