@@ -1130,7 +1130,7 @@
   function arriveFromDay(f: NonNullable<typeof fromDay>) {
     fromDay = null;
     const t = todos.find((x) => x.id === f.todo);
-    const idea = ideas.find((x) => x.id === f.idea);
+    const idea = visibleIdeas.find((x) => x.id === f.idea);
     const e = entries.find((x) => x.id === f.entry);
     let at: string | null = null; // what to bring into view
     if (e) openEntry(e, f.day);
@@ -1302,8 +1302,11 @@
 
   // ---- "To think about": ideas jotted down as they come ------------------------------------
   // Not tied to a week and never counted as planned; listed until done, deleted,
-  // or turned into a to-do for the week. A cancelled one stays, struck through.
+  // or turned into a to-do for the week. A cancelled one stays through its cancellation week.
   let ideas = $state<Todo[]>([]);
+  const visibleIdeas = $derived(ideas.filter((t) =>
+    !t.is_cancelled || !t.idea_cancelled_week || start <= t.idea_cancelled_week,
+  ));
   const openIdeas = $derived(ideas.filter((t) => !t.is_cancelled).length);
   let ideaText = $state("");
   let ideaEditing = $state<string | null>(null);
@@ -1330,7 +1333,7 @@
   let dragOrder = $state<string[] | null>(null); // ids, while dragging
   let dragId = $state<string | null>(null);
   const shownIdeas = $derived(
-    dragOrder ? dragOrder.map((id) => ideas.find((t) => t.id === id)).filter((t): t is Todo => !!t) : ideas,
+    dragOrder ? dragOrder.map((id) => visibleIdeas.find((t) => t.id === id)).filter((t): t is Todo => !!t) : visibleIdeas,
   );
 
   // The window follows the pointer for the whole drag: the dragged row moves in
@@ -1339,7 +1342,7 @@
     if (ev.button !== 0) return;
     ev.preventDefault();
     dragId = t.id;
-    dragOrder = ideas.map((x) => x.id);
+    dragOrder = visibleIdeas.map((x) => x.id);
     window.addEventListener("pointermove", dragMove);
     window.addEventListener("pointerup", endDrag);
     window.addEventListener("pointercancel", endDrag);
@@ -1368,7 +1371,7 @@
   function keyMove(ev: KeyboardEvent, t: Todo) {
     if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
     ev.preventDefault();
-    const order = ideas.map((x) => x.id);
+    const order = visibleIdeas.map((x) => x.id);
     const i = order.indexOf(t.id);
     const j = i + (ev.key === "ArrowUp" ? -1 : 1);
     if (j < 0 || j >= order.length) return;
@@ -1381,12 +1384,16 @@
   /** Store an order as sort_order 10, 20, 30…, changing only what moved. */
   async function saveIdeaOrder(order: string[]) {
     const before = new Map(ideas.map((t) => [t.id, t.sort_order]));
-    const changes = order
+    const moved = new Set(order);
+    let next = 0;
+    // Put the reordered rows back in the same positions among ideas hidden this week.
+    const fullOrder = ideas.map((t) => moved.has(t.id) ? order[next++] : t.id);
+    const changes = fullOrder
       .map((id, i) => ({ id, sort_order: (i + 1) * 10 }))
       .filter((c) => before.get(c.id) !== c.sort_order);
     if (!changes.length) return;
     // show the new order at once; the reload confirms it
-    ideas = order.map((id, i) => ({ ...ideas.find((t) => t.id === id)!, sort_order: (i + 1) * 10 }));
+    ideas = fullOrder.map((id, i) => ({ ...ideas.find((t) => t.id === id)!, sort_order: (i + 1) * 10 }));
     await change("Reordered your ideas",
       async () => { for (const c of changes) await saveTodo(c.id, { sort_order: c.sort_order }); });
   }
@@ -1452,6 +1459,11 @@
   function ideaDone(t: Todo) {
     return change(`Thought through ${q(t)}`,
       () => saveTodo(t.id, { is_done: true, done_at: new Date().toISOString() }));
+  }
+  function setIdeaCancelled(t: Todo, cancelled: boolean) {
+    const fields = t.idea_cancelled_week === undefined ? {} : { idea_cancelled_week: cancelled ? start : null };
+    return change(`${cancelled ? "Cancelled" : "Restored"} ${q(t)}`,
+      () => saveTodo(t.id, { ...fields, is_cancelled: cancelled }));
   }
   function ideaToTodo(t: Todo) {
     const day = isCurrent ? today() : start;
@@ -2220,13 +2232,13 @@
             <div class="t-acts">
               {#if t.is_cancelled}
                 <span class="muted small">cancelled</span>
-                <button class="mini" onclick={() => restore(t)}>Restore</button>
+                <button class="mini" onclick={() => setIdeaCancelled(t, false)}>Restore</button>
                 <button class="mini danger" title="Delete for good" onclick={() => deleteIdea(t)}>Delete</button>
               {:else}
                 <button class="mini" title="Add a note to develop it" onclick={() => startNote(t)}>+ Note</button>
                 <button class="mini" title="Make it a to-do for this week" onclick={() => ideaToTodo(t)}>→ To-do</button>
                 <button class="mini" title="Thought through — take it off the list" onclick={() => ideaDone(t)}>Done</button>
-                <button class="mini" title="Cancel — stays here, struck through" onclick={() => cancelTodo(t)}>Cancel</button>
+                <button class="mini" title="Stays struck through here and drops out of later weeks" onclick={() => setIdeaCancelled(t, true)}>Cancel</button>
                 <button class="mini danger" aria-label="Delete" title="Delete" onclick={() => deleteIdea(t)}>✕</button>
               {/if}
             </div>

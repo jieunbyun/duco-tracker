@@ -323,6 +323,7 @@ export type Todo = {
   is_done: boolean;
   done_at: string | null;
   is_cancelled: boolean;
+  idea_cancelled_week?: string | null; // only selected for ideas, after 0098
   sort_order: number;
   note: string | null;
   // from Outlook (see outlook.ts); reviewed is false until kept
@@ -431,10 +432,14 @@ export async function saveTodo(id: string | null, fields: Partial<TodoFields>): 
 }
 /** Ideas ("To think about"), open or cancelled, in your order — oldest first until you rearrange them. */
 export async function loadIdeas(): Promise<Todo[]> {
-  return ((await check<Todo[]>(
-    supabase.from("todo").select(TODO_COLS).eq("kind", "idea").eq("is_done", false)
-      .order("sort_order").order("created_at"),
-  )) ?? []).map(asTodo);
+  const query = (cols: string) => supabase.from("todo").select(cols).eq("kind", "idea").eq("is_done", false)
+    .order("sort_order").order("created_at");
+  let result = await query(`${TODO_COLS},idea_cancelled_week`);
+  if (result.error?.code === "42703" && /idea_cancelled_week/.test(result.error.message)) {
+    result = await query(TODO_COLS);
+  }
+  if (result.error) throw new Error(result.error.message);
+  return ((result.data ?? []) as unknown as Todo[]).map(asTodo);
 }
 
 /** A note on an idea: an idea gathers several, dated, as the thought develops (0044). */

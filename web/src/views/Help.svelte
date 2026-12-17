@@ -46,7 +46,8 @@
       idea or its notes shows as a short underlined “link”. Ideas are listed oldest first; drag the ⠿ handle (or
       press ↑ ↓ on it) to rearrange them. Develop one with <em>+ Note</em> — as many notes as you like, each dated,
       listed under it. Click an idea or a note to edit it. Turn an idea into a to-do, mark it done once thought
-      through, cancel it (it stays on the list, struck through, until you restore or delete it), or delete it.
+      through, or delete it. Cancel leaves it struck through in the week on screen and hides it in later weeks.
+      Restore brings it back to later weeks.
       <em>Keep in mind</em>, under Reminders, holds notes on what to have in mind — a deadline coming, who is
       away, what matters most — each with the day it was written at its front. <em>+ Note</em> adds one; it shows
       in the week on screen and every later week, until you archive it. Click one to change it: it is saved as you
