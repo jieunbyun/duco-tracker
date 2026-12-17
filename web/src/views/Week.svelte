@@ -806,6 +806,9 @@
     }
     return change(`Moved small task ${q(t)} to ${fmtDay(to)}`, () => saveTidy(t.id, { day: to, sort_order: null }));
   }
+  function startTidyRename(t: Tidy) {
+    tidyEdit = { id: t.id, title: t.title };
+  }
   async function renameTidy() {
     const e = tidyEdit;
     tidyEdit = null;
@@ -934,7 +937,7 @@
       ...followOnsOf(t).map((x) => ({ label: `→ Go to “${x.title}”`, run: () => goToTidy(x) })),
       ...(t.follows ? [{ label: "Unlink from the one before", run: () => unfollow(t) }] : []),
       { label: t.is_tidy ? "☑ Tidy-up" : "☐ Tidy-up", run: () => setTidyUp(t, !t.is_tidy) },
-      { label: "Rename", run: () => (tidyEdit = { id: t.id, title: t.title }) },
+      { label: "Rename", run: () => startTidyRename(t) },
       { label: t.link ? "Change link…" : "Add link…", run: () => { linkDraft = t.link ?? ""; panel = { kind: "tidyLink", tidy: t }; } },
       ...(t.link ? [{ label: "Remove link", run: () => setTidyLink(t, null) }] : []),
       ...repeating,
@@ -2357,16 +2360,16 @@
                  onchange={(ev) => tickTidy(t, ev.currentTarget.checked)} />
         {/if}
         {#if tidyEdit?.id === t.id}
-          <input class="tidy-input" bind:value={tidyEdit.title} aria-label="Rename small task" use:focusSelect
+          <input class="tidy-input tidy-rename" bind:value={tidyEdit.title} aria-label="Rename small task" enterkeyhint="done" use:focusSelect
                  onkeydown={(ev) => {
                    if (ev.key === "Enter") { ev.preventDefault(); renameTidy(); }
                    if (ev.key === "Escape") { ev.preventDefault(); tidyEdit = null; }
                  }}
                  onblur={renameTidy} />
         {:else}
-          <button class="tidy-title" aria-haspopup="menu" title={t.is_cancelled ? `Cancelled: ${t.title}` : t.title}
-                  aria-label={t.is_cancelled ? `Cancelled: ${t.title}` : undefined}
-                  onclick={(ev) => openTidyMenu(ev, t)} oncontextmenu={(ev) => openTidyMenu(ev, t)}>{t.title}</button>
+          <button type="button" class="tidy-title" title={t.is_cancelled ? `Cancelled: ${t.title}` : t.title}
+                  aria-label={`Rename ${t.is_cancelled ? "cancelled task " : ""}“${t.title}”`}
+                  onclick={() => startTidyRename(t)} oncontextmenu={(ev) => openTidyMenu(ev, t)}>{t.title}</button>
           {@const before = followsOf(t)}
           {@const after = followOnsOf(t)}
           {@const line = earlierOf(t)}
@@ -2391,6 +2394,9 @@
                aria-label={`Open the link for “${t.title}”`}>🔗</a>
           {/if}
           <RemindButton about={{ kind: "tidy", id: t.id, label: t.title, href: `#/week?w=${weekStart(t.day)}&d=${t.day}&tidy=${t.id}` }} />
+          <button type="button" class="tidy-actions" aria-haspopup="menu" aria-expanded={tidyMenu?.t.id === t.id}
+                  title="Task actions" aria-label={`Actions for “${t.title}”`}
+                  onclick={(ev) => openTidyMenu(ev, t)} oncontextmenu={(ev) => openTidyMenu(ev, t)}>⋯</button>
           {#if line.length > 1 && !short}
             <!-- a follow-on's follow-on (and later): the whole line before it, from the first -->
             <div class="tidy-chain" title={`Follows on from ${lineText(line)}`}>
@@ -2647,7 +2653,7 @@
       {@const stopped = all.filter((r) => r.until && r.until < today())}
       <h2>Repeating small tasks</h2>
       {#if !all.length}
-        <p class="muted small">None yet. To make one, click a small task and choose <em>↻ Repeat…</em>.</p>
+        <p class="muted small">None yet. Open a small task’s ⋯ menu and choose <em>↻ Repeat…</em>.</p>
       {/if}
       {#if going.length}
         <ul class="repeat-list">
@@ -3054,6 +3060,11 @@
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
   }
   .tidy-title:hover { background: var(--paper); }
+  .tidy-actions {
+    flex-shrink: 0; min-width: 1.25rem; min-height: 1.25rem; padding: 0; border: none; border-radius: 3px;
+    background: none; color: var(--ink-soft); font-size: 1rem; line-height: 1;
+  }
+  .tidy-actions:hover, .tidy-actions:focus-visible, .tidy-actions[aria-expanded="true"] { background: var(--paper); color: var(--ink); }
   .tidy-link { flex-shrink: 0; text-decoration: none; font-size: 0.72rem; line-height: 1.3; padding: 0.1rem 0.1rem; border-radius: 3px; opacity: 0.8; }
   .tidy-link:hover, .tidy-link:focus-visible { opacity: 1; background: var(--paper); }
   .tidy-row.done .tidy-title, .tidy-row.cancelled .tidy-title { text-decoration: line-through; color: var(--ink-soft); }
@@ -3127,6 +3138,11 @@
     .tidy-row input[type="checkbox"] { width: 1.15rem; height: 1.15rem; }
     .tgrip { font-size: 1rem; padding: 0 0.15rem; opacity: 0.6; }
     .tidy-row { gap: 0.45rem; }
+  }
+  @media (max-width: 48rem), (pointer: coarse) {
+    .tidy-actions { min-width: 2.75rem; min-height: 2.75rem; }
+    .tidy-title { align-self: center; }
+    .tidy-rename { font-size: 1rem; }
   }
 
   .week h2 { margin-top: 2rem; }

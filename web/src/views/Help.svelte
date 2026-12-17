@@ -73,8 +73,9 @@
       through and restorable; Delete removes it. A red edge marks a planned day that has passed without being logged.
       <em>Small tasks / deadlines</em>, at the foot of each day, have no hours: type one into
       <em>+ task / deadline</em> and press Enter. Tick it when it's done. <em>Cancel task</em> keeps it on the day,
-      struck through and marked ⊘. Use <em>Restore task</em> to undo the cancellation. Click or
-      right-click it to move it to the day before, the day after or any date, to rename it, to delete it, or to
+      struck through and marked ⊘. Use <em>Restore task</em> to undo the cancellation. Click or tap the
+      task name to rename it. Right-click the name or use the ⋯ button beside it to open the task menu.
+      From there you can move it to the day before, the day after or any date, delete it, or
       <em>Add link…</em> — any web address, such as an email in Outlook on the web (… › Share › Copy link), a
       document or a form; 🔗 beside the task then opens it in a new tab. <em>☐ Tidy-up</em> in the same menu ticks a
       task as a tidy-up, shown in green (tick it again to undo). Drag a task's ⠿ handle (or press ↑ ↓ on it) to
