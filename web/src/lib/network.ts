@@ -27,6 +27,11 @@ async function all<T>(table: string, cols: string, order: (q: any) => any): Prom
   }
 }
 
+export async function loadContacts(): Promise<Contact[]> {
+  const contacts = await all<Contact>("contact", "*", (q) => q.order("name").order("id"));
+  return contacts.map((x) => ({ ...x, tags: x.tags ?? [] }));
+}
+
 /** Everything in Network; null until 0062 is run. */
 export async function loadNetwork(): Promise<Network | null> {
   const c = await supabase.from("contact").select("id").limit(1);
@@ -35,13 +40,13 @@ export async function loadNetwork(): Promise<Network | null> {
     throw new Error(c.error.message);
   }
   const [contacts, interactions, opportunities, organisations] = await Promise.all([
-    all<Contact>("contact", "*", (q) => q.order("name").order("id")),
+    loadContacts(),
     all<Interaction>("contact_interaction", "id,contact_id,met_on,body,created_at",
       (q) => q.order("met_on", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }).order("id")),
     all<Opportunity>("opportunity", "id,name,deadline,notes,done", (q) => q.order("deadline", { nullsFirst: false }).order("id")),
     all<Organisation>("organisation", "id,name,notes", (q) => q.order("name").order("id")),
   ]);
-  return { contacts: contacts.map((x) => ({ ...x, tags: x.tags ?? [] })), interactions, opportunities, organisations };
+  return { contacts, interactions, opportunities, organisations };
 }
 
 async function upsert<T extends object>(table: string, id: string | null, fields: T): Promise<string> {

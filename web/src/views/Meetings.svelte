@@ -22,6 +22,8 @@
   import { tick, onDestroy } from "svelte";
   import { loadProjects } from "../lib/data";
   import type { Project } from "../lib/data";
+  import { loadContacts, saveContact, saveInteraction } from "../lib/network";
+  import type { Contact } from "../lib/network";
   import { undoable, undoAction, wasUndone } from "../lib/undo.svelte";
   import { fmtDay, today, weekStart } from "../lib/dates";
 
@@ -321,6 +323,83 @@
     return () => document.removeEventListener("visibilitychange", now);
   });
   onDestroy(() => { autosave(); });
+
+  // ---- add to Network without leaving the meeting editor --------------------------------------
+  type NetworkDraft = {
+    meetingGroup: string; group: string; contactId: string; created: boolean;
+    name: string; institution: string; title: string; email: string; tags: string;
+    met_on: string; body: string;
+  };
+  let networkDialog: HTMLDialogElement;
+  let networkForm = $state<NetworkDraft | null>(null);
+  let contacts = $state<Contact[]>([]);
+  let networkLoading = $state(false);
+  let networkBusy = $state(false);
+  let networkError = $state("");
+  let networkSaved = $state<{ group: string; message: string } | null>(null);
+
+  async function openNetwork(d: Draft) {
+    const people = d.people.trim();
+    const name = /[,;\n&]|\band\b/i.test(people) ? "" : people;
+    networkForm = {
+      meetingGroup: d.group, group: crypto.randomUUID(), contactId: "", created: false,
+      name, institution: "", title: "", email: "", tags: "",
+      met_on: d.met_on, body: d.title.trim() || seriesName(d.series_id),
+    };
+    const f = networkForm;
+    networkError = "";
+    networkLoading = true;
+    contacts = [];
+    await tick();
+    networkDialog.showModal();
+    try {
+      const found = await loadContacts();
+      if (networkForm !== f) return;
+      contacts = found;
+      const matches = found.filter((c) => [c.name, c.other_name, c.alias].some((n) => n?.trim().toLowerCase() === name.toLowerCase()));
+      if (matches.length === 1) f.contactId = matches[0].id;
+    } catch (e) {
+      if (networkForm === f) networkError = `Could not load contacts: ${(e as Error).message}`;
+    } finally {
+      if (networkForm === f) {
+        networkLoading = false;
+        await tick();
+        if (networkForm === f && networkDialog.open) {
+          networkDialog.querySelector<HTMLElement>(f.contactId ? "textarea" : "input[required]")?.focus();
+        }
+      }
+    }
+  }
+
+  function keepNetwork(ev: SubmitEvent) {
+    ev.preventDefault();
+    const f = networkForm;
+    if (!f || networkBusy || networkLoading || (f.contactId ? !f.body.trim() : !f.name.trim())) return;
+    networkBusy = true;
+    networkError = "";
+    const name = f.created ? f.name : contacts.find((c) => c.id === f.contactId)?.name ?? f.name.trim();
+    // The meeting's autosave uses the same undo mechanism, so queue this action with its saves.
+    chain = chain.then(async () => {
+      try {
+        await undoable(f.contactId && !f.created ? `Noted a meeting with ${name}` : `Added ${name}`, async () => {
+          if (!f.contactId) {
+            f.contactId = await saveContact(null, {
+              name, institution: f.institution.trim() || null, title: f.title.trim() || null,
+              email: f.email.trim() || null, tags: [...new Set(f.tags.split(",").map((t) => t.trim()).filter(Boolean))],
+            });
+            f.created = true;
+          }
+          if (f.body.trim()) await saveInteraction(null, { contact_id: f.contactId, met_on: f.met_on || null, body: f.body.trim() });
+        }, f.group);
+        networkSaved = { group: f.meetingGroup, message: `${name} saved to Network` };
+        networkDialog.close();
+      } catch (e) {
+        networkError = `${f.created ? "Person saved, but meeting note was not saved" : "Not saved"}: ${(e as Error).message}`;
+      } finally {
+        networkBusy = false;
+      }
+    });
+  }
 
   // ---- the calendar entry: one of the day's meetings in Week, or a new one ----------------------
   let choices = $state<CalendarEntry[] | null>(null);
@@ -664,6 +743,49 @@
   {/if}
 </section>
 
+<dialog bind:this={networkDialog} aria-labelledby="network-entry-title" onclose={() => (networkForm = null)} oncancel={(ev) => { if (networkBusy) ev.preventDefault(); }}>
+  {#if networkForm}
+    <h2 id="network-entry-title">Add network entry</h2>
+    {#if networkLoading}
+      <p class="muted">Loading contacts…</p>
+      <button type="button" onclick={() => networkDialog.close()}>Cancel</button>
+    {:else}
+      <form class="network-form" onsubmit={keepNetwork}>
+        {#if networkError}<p class="error" role="alert">{networkError}</p>{/if}
+        {#if networkForm.created}
+          <p class="small">Person saved: {networkForm.name}</p>
+        {:else}
+          <label>Person
+            <select bind:value={networkForm.contactId} disabled={networkBusy}>
+              <option value="">+ New person</option>
+              {#each contacts as c (c.id)}
+                <option value={c.id}>{c.name}{c.institution ? ` · ${c.institution}` : ""}</option>
+              {/each}
+            </select>
+          </label>
+          {#if !networkForm.contactId}
+            <label>Name <input bind:value={networkForm.name} required disabled={networkBusy} /></label>
+            <div class="network-grid">
+              <label>Institution <input bind:value={networkForm.institution} disabled={networkBusy} /></label>
+              <label>Title <input bind:value={networkForm.title} disabled={networkBusy} /></label>
+              <label>E-mail <input bind:value={networkForm.email} disabled={networkBusy} /></label>
+              <label>Tags <input bind:value={networkForm.tags} placeholder="Comma between tags" disabled={networkBusy} /></label>
+            </div>
+          {/if}
+        {/if}
+        <label>Meeting date <input type="date" bind:value={networkForm.met_on} disabled={networkBusy} /></label>
+        <label>Meeting note {#if !networkForm.contactId}<span class="muted small">(optional)</span>{/if}
+          <textarea rows="3" bind:value={networkForm.body} placeholder="Where, and what you talked about" required={!!networkForm.contactId} disabled={networkBusy}></textarea>
+        </label>
+        <div class="buttons">
+          <button class="primary" type="submit" disabled={networkBusy || (networkForm.contactId ? !networkForm.body.trim() : !networkForm.name.trim())}>{networkBusy ? "Saving…" : "Save to Network"}</button>
+          <button type="button" disabled={networkBusy} onclick={() => networkDialog.close()}>Cancel</button>
+        </div>
+      </form>
+    {/if}
+  {/if}
+</dialog>
+
 {#snippet card(m: Meeting, withSeries: boolean)}
   {#if draft?.id === m.id}
     {@render editor()}
@@ -787,7 +909,13 @@
         {/if}
         <label>Date <input type="date" bind:value={draft.met_on} required onchange={() => (choices = null)} /></label>
         <label class="grow">Title <input bind:value={draft.title} placeholder="e.g. PhD interview, or Bi-weekly meeting" /></label>
-        <label class="grow">With <input bind:value={draft.people} placeholder="Who was there (optional)" /></label>
+        <div class="grow attendee">
+          <label>With <input bind:value={draft.people} placeholder="Who was there (optional)" /></label>
+          <div class="network-actions">
+            <button type="button" class="link small" onclick={() => openNetwork(draft!)}>+ Network entry</button>
+            {#if networkSaved?.group === draft.group}<span class="muted small" role="status">{networkSaved.message}</span>{/if}
+          </div>
+        </div>
       </div>
       {#if canLink}
         <div class="cal-row">
@@ -919,8 +1047,17 @@
   .sec :global(a.ulink) { text-decoration: underline; color: var(--accent); }
 
   .meeting-form .row { display: flex; flex-wrap: wrap; gap: 0.6rem; }
-  .meeting-form .row label:first-child { width: 10rem; }
+  .meeting-form .row > label:first-child { width: 10rem; }
   .meeting-form .grow { flex: 1; min-width: 12rem; }
+  .meeting-form .attendee label { width: 100%; }
+  .network-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.6rem; margin-top: 0.3rem; }
+  dialog { width: min(32rem, calc(100vw - 32px)); max-height: calc(100vh - 32px); border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper); color: var(--ink); padding: 1.1rem 1.2rem; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+  dialog h2 { margin: 0 0 0.8rem; font-size: 1.1rem; }
+  .network-form { display: grid; gap: 0.6rem; }
+  .network-form label { display: grid; gap: 0.2rem; font-family: var(--font-ui); font-size: 0.85rem; color: var(--ink-soft); }
+  .network-form p { margin: 0; }
+  .network-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.6rem; }
   .sec-edit { display: grid; gap: 0.2rem; }
   .series-note { gap: 0.25rem; }
   .series-note .body { font-style: italic; color: var(--ink-soft); }
